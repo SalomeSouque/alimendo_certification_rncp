@@ -197,6 +197,9 @@ frontend et le backend à chaque push et pull request. Les tests du backend
 portent sur le domaine métier pur (score, badges), le routage d'intention à 5
 classes, la conformité des formulations médicales et le contrôle d'accès — aucun
 ne nécessite de base de données.
+Une seconde chaîne, `.github/workflows/ml-intent.yml`, valide les données,
+réentraîne le classifieur d'intention et publie son rapport d'évaluation sur
+chaque PR qui le concerne : voir [`docs/ci_ml.md`](docs/ci_ml.md).
 
 Le service Mistral (chatbot) a sa propre documentation et ses tests de
 validation sur le vrai service : [`docs/services/mistral.md`](docs/services/mistral.md).

@@ -168,6 +168,8 @@ def construire_meta(train: Jeu, test: Jeu, evaluation: Evaluation, dossier: Path
             "recall_detresse_combined": evaluation.rappel_combine[DETRESSE],
             "recall_by_class_model": evaluation.rappel_modele,
             "recall_by_class_combined": evaluation.rappel_combine,
+            # Lignes = classe réelle, colonnes = classe prédite, dans l'ordre de `classes`.
+            "confusion_matrix_combined": evaluation.matrice_combine,
         },
         "safety_net_version": VERSION_FILET,
         "sklearn_version": sklearn.__version__,

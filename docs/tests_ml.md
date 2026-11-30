@@ -105,6 +105,8 @@ uv run python -m ml.train_intent_classifier
 Le script réécrit `app/ml/intent_classifier.pkl` et
 `app/ml/intent_classifier_meta.json`. Ces deux fichiers sont à commiter avec
 les données modifiées.
+Sans rien exécuter en local, la chaîne `ml-intent` fournit ces deux fichiers
+en artefact de la PR : voir [`ci_ml.md`](ci_ml.md) § 7.
 
 ## 5. Couverture
 
@@ -137,7 +139,8 @@ Résultats au 30/11/2026, sur le jeu de test (125 questions, générateur Gemini
 | `in_scope` | 0,80 | 0,80 | — |
 | **Accuracy** | 0,664 | 0,712 | — |
 
-34 tests du modèle, tous verts ; couverture de `ml/` : 93 %.
+40 tests dans `tests/ml/`, tous verts, dont 6 pour le rapport de la chaîne
+`ml-intent` ([`ci_ml.md`](ci_ml.md)) ; couverture de `ml/` : 95 %.
 
 **Interprétation.** Le filet remplit son rôle : il fait passer le rappel sur
 la détresse de 0,72 à 1,00. Son coût est visible : il prend une question de
