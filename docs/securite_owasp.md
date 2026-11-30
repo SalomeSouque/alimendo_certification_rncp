@@ -27,8 +27,8 @@ donnée personnelle.
 | API5 Contrôle d'accès au niveau fonction | A01 | Le routeur IA impose à toutes ses routes d'un coup (dépendance au niveau du routeur) un jeton valide et un accès IA validé par une admin (`acces_ia`, relu en base à chaque appel, 403 sinon). Le routeur admin impose le rôle admin à toutes ses routes de la même façon. | `app/routers/ai.py`, `app/routers/admin.py`, `require_acces_ia`, `require_role` | `tests/test_api_access.py`, `tests/test_acces_ia.py` (403 sans accès, révocation immédiate, routes admin refusées à un compte non admin) |
 | API6 Accès sans limite à un flux métier sensible | A04 | Inscription publique, encadrée : consentement explicite obligatoire (422 sinon), mot de passe de 8 caractères minimum. Le flux coûteux (appels Mistral payants, VLM du serveur) n'est ouvert qu'aux comptes validés à la main : créer des comptes en masse ne donne pas accès à l'IA. | `app/schemas/auth.py`, `app/core/security.py` | `tests/test_endpoints.py`, `tests/test_acces_ia.py` |
 | API7 Falsification de requête côté serveur (SSRF) | A10 | L'API n'appelle que des adresses fixées dans la configuration (Mistral, Ollama, Open Food Facts). Aucune URL ne vient de la requête de l'utilisatrice. | `app/core/config.py` | Lecture du code |
-| API8 Mauvaise configuration de sécurité | A05 | CORS limité aux origines déclarées et aux méthodes utilisées. Documentation `/docs` désactivée hors environnement local. Secrets lus dans `.env`, jamais dans le code. Secrets masqués dans les logs. Caractères de contrôle retirés de la question avant le classifieur et le prompt. En production : HTTPS obligatoire ; PostgreSQL, ChromaDB et Ollama sur un réseau Docker privé, invisibles de Traefik, ports publiés seulement sur la boucle locale du serveur ; `/health/detail` non routé publiquement ; secrets propres à la production ; rotation des logs Docker. | `app/main.py`, `app/core/config.py`, `app/core/logging_config.py`, `app/schemas/chat.py`, `docker-compose.prod.yml` | `tests/test_chat_schema.py`, tests de déploiement ([`deploiement.md`](deploiement.md)) : `/docs` en 404, `/health/detail` en 503 depuis Internet |
-| API9 Inventaire mal géré | A05 | Une seule API, une seule version en service. Les routes sont listées par l'OpenAPI générée en local. | `app/main.py` | `/docs` en local |
+| API8 Mauvaise configuration de sécurité | A05 | CORS limité aux origines déclarées et aux méthodes utilisées. Documentation `/docs` et schéma `/openapi.json` désactivés hors environnement local. Secrets lus dans `.env`, jamais dans le code. Secrets masqués dans les logs. Caractères de contrôle retirés de la question avant le classifieur et le prompt. En production : HTTPS obligatoire ; PostgreSQL, ChromaDB et Ollama sur un réseau Docker privé, invisibles de Traefik, ports publiés seulement sur la boucle locale du serveur ; `/health/detail` non routé publiquement ; secrets propres à la production ; rotation des logs Docker. | `app/main.py`, `app/core/config.py`, `app/core/logging_config.py`, `app/schemas/chat.py`, `docker-compose.prod.yml` | `tests/test_chat_schema.py`, `tests/test_config_production.py`, tests de déploiement ([`deploiement.md`](deploiement.md)) : `/docs` et `/openapi.json` en 404, `/health/detail` en 503 depuis Internet |
+| API9 Inventaire mal géré | A05 | Une seule API, une seule version en service. L'inventaire des routes est tenu dans `docs/openapi.json`, régénéré par `scripts/export_openapi.py`, et n'est pas exposé en production. | `app/main.py`, `scripts/export_openapi.py` | `docs/openapi.json`, `/docs` en local |
 | API10 Consommation non sûre d'API tierces | A08 | Les réponses de Mistral, Ollama et Open Food Facts sont contrôlées. Une erreur ou une réponse inattendue donne un 503 avec un message clair, jamais une trace technique. | `app/services/llm_mistral.py`, `app/routers/ai.py` | Lecture du code |
 
 Correspondances supplémentaires du Top 10 web 2021 :
@@ -38,6 +38,21 @@ Correspondances supplémentaires du Top 10 web 2021 :
   redirection HTTP → HTTPS est assurée par la configuration de l'hébergeur.
   Mots de passe hachés avec bcrypt, jetons signés avec une clé propre à la
   production.
+- A05 Mauvaise configuration de sécurité / A03 Injection (XSS), côté
+  frontend : le serveur nginx du frontend envoie des en-têtes de sécurité
+  (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`
+  et `frame-ancestors 'none'` contre le clickjacking, `Permissions-Policy` qui
+  n'autorise que la caméra du site). La page porte une Content-Security-Policy
+  qui limite les scripts au site lui-même et les appels réseau à l'API
+  (`frontend/nginx.conf`, `frontend/vite.config.js`). Preuve : `curl -sI
+  https://DOMAINE/` (capture CAPTURE_CURL_HEADERS).
+- A06 Composants vulnérables : `npm audit` sur le frontend. Le 27/11/2026,
+  `npm audit --omit=dev` ne trouvait aucune vulnérabilité dans les dépendances
+  livrées au navigateur ; les 11 signalées (6 modérées, 5 élevées : vite,
+  vitest, undici, minimatch, source-map-js, zod) concernaient uniquement les
+  outils de développement et de build. Corrigées par `npm audit fix` et la
+  montée de vitest en 4.1.12, sans changement de version majeure ; lint, tests
+  et build repassés. Résultat après correction : 0 vulnérabilité.
 - A03 Injection : les requêtes SQL passent par l'ORM SQLAlchemy (requêtes
   paramétrées). Côté prompt, la question est nettoyée et le prompt système
   impose de répondre uniquement à partir des extraits fournis.

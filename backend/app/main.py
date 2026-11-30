@@ -8,6 +8,7 @@ Documentation interactive : http://localhost:8000/docs
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -18,6 +19,7 @@ from app.core.logging_config import configurer_logging
 from app.db.session import dispose_engine, init_engine
 from app.domain.score import referentiel_est_pret
 from app.routers import admin, ai, auth, health, score, search
+from app.services import embedding_service
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +56,9 @@ TAGS_OPENAPI = [
 async def lifespan(app: FastAPI):
     """Gère le démarrage et l'arrêt propres de l'application.
 
-    Au démarrage : création du pool de connexions et vérification que le
-    référentiel de score est exploitable.
+    Au démarrage : création du pool de connexions, vérification que le
+    référentiel de score est exploitable et chargement du modèle d'embeddings
+    en arrière-plan.
     """
     settings = get_app_settings()
     configurer_logging(settings.log_level)
@@ -70,10 +73,30 @@ async def lifespan(app: FastAPI):
             "app/domain/score/reperes_v1_0.json n'est pas renseigné."
         )
 
+    # Thread séparé : l'API répond (et passe son healthcheck) pendant les
+    # quelques secondes de chargement, au lieu de les faire payer à la
+    # première question posée au chatbot.
+    threading.Thread(
+        target=_prechauffer_embeddings, name="prechauffage-embeddings", daemon=True
+    ).start()
+
     yield
 
     logger.info("arrêt de l'API Alimendo")
     await dispose_engine()
+
+
+def _prechauffer_embeddings() -> None:
+    """Charge le modèle d'embeddings sans jamais faire échouer le démarrage.
+
+    En cas d'échec, le chatbot reste disponible : le chargement sera retenté
+    à la première question, qui recevra un 503 s'il échoue encore.
+    """
+    try:
+        embedding_service.prechauffer()
+        logger.info("modèle d'embeddings préchargé")
+    except Exception:  # un échec ici ne doit pas arrêter l'API
+        logger.exception("préchargement du modèle d'embeddings impossible")
 
 
 def creer_application() -> FastAPI:
@@ -100,8 +123,10 @@ def creer_application() -> FastAPI:
         version="0.1.0",
         openapi_tags=TAGS_OPENAPI,
         lifespan=lifespan,
-        # Documentation désactivée hors développement : elle expose la cartographie complète de l'API.
+        # Documentation désactivée hors développement : elle expose la cartographie
+        # complète de l'API. openapi_url aussi : sans lui, /openapi.json resterait public.
         docs_url="/docs" if settings.is_local else None,
+        openapi_url="/openapi.json" if settings.is_local else None,
         redoc_url=None,
     )
 

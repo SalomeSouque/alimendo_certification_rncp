@@ -39,7 +39,7 @@ Choix de structure :
   du serveur (`127.0.0.1`), pour les sauvegardes et l'import par tunnel SSH.
 - **Page de maintenance de repli.** Elle tourne en permanence avec une priorité Traefik
   minimale : elle ne répond que si l'application est arrêtée ou en cours de redémarrage.
-- **Réglages de production** : `/docs` désactivé (`ENVIRONMENT=prod`), CORS limité au
+- **Réglages de production** : `/docs` et `/openapi.json` désactivés (`ENVIRONMENT=prod`), CORS limité au
   domaine, requêtes de plus de 6 Mo coupées par Traefik, `/api/health/detail` non routé
   publiquement, rotation des logs Docker (3 fichiers de 10 Mo par conteneur).
 
@@ -123,6 +123,7 @@ de test sur le chatbot.
 ```bash
 curl -s https://DOMAINE/api/health                                              # 200
 curl -s -o /dev/null -w '%{http_code}\n' https://DOMAINE/api/docs               # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://DOMAINE/api/openapi.json       # 404
 curl -s -o /dev/null -w '%{http_code}\n' https://DOMAINE/api/health/detail      # 503
 ```
 

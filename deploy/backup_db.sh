@@ -24,6 +24,8 @@ docker compose -f docker-compose.prod.yml exec -T db \
   sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$FILE.tmp"
 mv "$FILE.tmp" "$FILE"
 
-find "$BACKUP_DIR" -name 'alimendo_*.dump' -mtime +"$KEEP_DAYS" -delete
+# -mtime +N supprime à partir de N+1 jours révolus : N = KEEP_DAYS - 1 pour ne garder
+# aucun dump de KEEP_DAYS jours ou plus (durée publiée sur la page Confidentialité).
+find "$BACKUP_DIR" -name 'alimendo_*.dump' -mtime +"$((KEEP_DAYS - 1))" -delete
 
 echo "$(date -Iseconds) sauvegarde OK : $FILE ($(du -h "$FILE" | cut -f1))"
