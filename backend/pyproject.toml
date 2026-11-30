@@ -28,7 +28,7 @@ dev = [
     "ruff>=0.16.6",
 ]
 [tool.coverage.run]
-source = ["app"]
+source = ["app", "ml"]
 # Scripts de schéma exécutés par Alembic contre une vraie base : voir docs/tests_api.md § 6.
 omit = ["app/migrations/*"]
 
