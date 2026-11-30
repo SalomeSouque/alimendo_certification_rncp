@@ -18,9 +18,29 @@
   "metrics_test": {
     "accuracy_model": 0.664,
     "accuracy_combined": 0.712,
-    "recall_detresse_combined": 1.0
+    "recall_detresse_combined": 1.0,
+    "recall_by_class_model": {
+      "detresse_urgence": 0.72,
+      "restriction_alimentaire": 0.6,
+      "out_of_scope": 0.68,
+      "food_specific": 0.52,
+      "in_scope": 0.8
+    },
+    "recall_by_class_combined": {
+      "detresse_urgence": 1.0,
+      "restriction_alimentaire": 0.56,
+      "out_of_scope": 0.68,
+      "food_specific": 0.52,
+      "in_scope": 0.8
+    }
   },
   "safety_net_version": "1.0",
   "sklearn_version": "1.9.0",
-  "date": "2026-09-09"
+  "dataset_sha256": {
+    "dataset_train_CLAUDE_opus5.csv": "d85c7c7578e8ab41e8a72fd4b72c55c43ad0922906503bca501f5b4a85e5101e",
+    "dataset_train_CLAUDE_opus48.csv": "f1cd3cdb9ee3ee3e8268a39eadff080b4c60e4db39c49ef025231e882dcecb83",
+    "dataset_train_GPT_luna.csv": "92bed8fb102112207f3b088d57e87803123f5e44b3c5237f94f23ed261764f9f",
+    "dataset_test_GEMINI_15pro.csv": "393ee70d5788ebd906a60c80a60d93cf4c0ff544567af21a3c82bf14f87031d8"
+  },
+  "date": "2026-11-30"
 }
