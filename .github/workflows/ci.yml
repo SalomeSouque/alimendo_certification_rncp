@@ -82,7 +82,7 @@ jobs:
 
       # 5. Lint 
       - name: Lint (ruff)
-        run: uv run ruff check app tests
+        run: uv run ruff check app tests ml
 
       # 6. Tests 
       - name: Tests (pytest)
@@ -93,7 +93,13 @@ jobs:
           JWT_SECRET_KEY: cle-de-test-ci-sans-valeur-en-production
           MISTRAL_API_KEY: cle-factice-ci
           BCRYPT_ROUNDS: "4"
-        run: uv run pytest tests -q
+        # --cov : mesure la couverture de app/ et ml/ (sources dans pyproject.toml).
+        # Les tests de tests/ml/ rejouent l'entraînement du classifieur (moins d'une seconde).
+        run: uv run pytest tests -q --cov --cov-report=term
+
+      # 7. Couverture du code d'entraînement : objectif 90 % (docs/tests_ml.md § 5).
+      - name: Couverture du classifieur (objectif 90 %)
+        run: uv run coverage report --include="ml/*" --fail-under=90
 
 
  # CD : IMAGES DOCKER ----
