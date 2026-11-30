@@ -28,7 +28,9 @@ Les photos envoyées à la reconnaissance d'aliments sont traitées en mémoire 
 
 ## Choix assumés
 
-**Coordonnées du responsable non publiées.** Le projet n'a pas vocation à être ouvert au public : il sert de support de certification. Publier une adresse email personnelle dans un dépôt public exposerait inutilement les données de la responsable du projet. Les champs de contact indiquent donc « Non publiée ». En cas d'ouverture au public, une adresse de contact dédiée serait ajoutée au registre et à la mention d'information de la page Connexion.
+**Adresse de contact dédiée.** Le site étant ouvert en ligne, les personnes doivent pouvoir exercer leurs droits (accès, suppression). Une adresse dédiée au projet, contact.alimendo@gmail.com, sert de canal : elle figure dans le registre et sur la page Confidentialité, vers laquelle renvoie la mention d'information de la page Connexion. L'adresse personnelle de la responsable n'est publiée nulle part (le dépôt est public).
+
+**Copies hors de la base.** Deux copies de données personnelles existent hors des tables : les sauvegardes quotidiennes de la base (7 jours, puis suppression automatique) et les journaux techniques du serveur, qui contiennent les adresses IP (6 mois au plus). Elles sont inscrites au registre et dans `procedure_tri.md`.
 
 **Base légale.** Le modèle simplifié de la CNIL n'a pas de rubrique dédiée. Elle est indiquée dans la fiche ref-001, ligne « Sous-finalité 3 » : exécution d'un contrat (article 6.1.b du RGPD) pour la gestion du compte, complétée par le consentement explicite (article 9.2.a), voir ci-dessous.
 

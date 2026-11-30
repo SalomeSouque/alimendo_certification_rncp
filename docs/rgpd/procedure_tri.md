@@ -1,8 +1,8 @@
 # Procédure de tri des données personnelles
 
-Projet Alimendo, projet étudiant. Version 1.1 du 09/11/2026 (canal de suppression, champ acces_ia).
+Projet Alimendo, projet étudiant. Version 1.2 du 27/11/2026 (adresse dédiée aux demandes, sauvegardes, journaux techniques).
 
-Cette procédure applique les durées de conservation fixées dans le registre des traitements (docs/rgpd/registre-traitement-alimendo.ods, fiche ref-001). Elle concerne la seule table qui contient des données personnelles : `utilisateur`.
+Cette procédure applique les durées de conservation fixées dans le registre des traitements (docs/rgpd/registre-traitement-alimendo.ods, fiche ref-001). Elle concerne la seule table qui contient des données personnelles, `utilisateur`, ainsi que deux copies hors de la base : les sauvegardes et les journaux techniques du serveur.
 
 ## 1. Règles de conservation
 
@@ -11,6 +11,8 @@ Cette procédure applique les durées de conservation fixées dans le registre d
 | Compte utilisateur inactif | Supprimé quand la dernière activité date de plus de 3 ans (durée recommandée par la CNIL pour un compte inactif). |
 | Compte dont la personne demande la suppression | Supprimé dès que la demande est vérifiée, au plus tard un mois après la réception (article 12.3 du RGPD). |
 | Compte administrateur | Exclu de la suppression automatique, revu à la main chaque année. |
+| Sauvegardes de la base (`~/backups/alimendo/`) | 7 jours, puis suppression automatique par `deploy/backup_db.sh` (`KEEP_DAYS=7`). Un compte supprimé de la base disparaît des sauvegardes au plus tard 7 jours après. |
+| Journaux techniques (logs de l'API et du reverse proxy : adresse IP, date, page demandée) | 6 mois au plus. Logs de l'API : rotation Docker (3 fichiers de 10 Mo par conteneur), effacés à chaque redéploiement. Logs du reverse proxy : gérés par l'hébergeur. |
 
 La dernière activité est la date de dernière connexion (`last_login`). Si un compte ne s'est jamais connecté depuis l'ajout de cette colonne, on retient sa date de création (`created_at`).
 
@@ -23,6 +25,7 @@ La dernière activité est la date de dernière connexion (`last_login`). Si un 
 | 3 | Supprimer les comptes détectés | Manuel | Une fois par mois, juste après le traitement 2 | `supprimer_comptes_inactifs` |
 | 4 | Vérifier qu'il ne reste aucun compte hors délai | Manuel | Une fois par mois, juste après le traitement 3 | `controler_apres_tri` |
 | 5 | Supprimer un compte à la demande de la personne | Manuel | À chaque demande, sous un mois | `supprimer_compte_sur_demande` |
+| 5 bis | Purger les sauvegardes de plus de 7 jours | Automatisé (`deploy/backup_db.sh`, cron quotidien) | Tous les jours | Aucune |
 | 6 | Revue du registre et des données stockées : vérifier qu'aucune nouvelle donnée personnelle n'a été ajoutée sans être inscrite au registre, et revoir les comptes admin | Manuel | Une fois par an, et à chaque migration qui modifie la table `utilisateur` | Lecture du schéma (`\d utilisateur`) |
 
 Les traitements 2 à 4 restent manuels par choix : le volume de comptes est très faible, et une relecture humaine avant toute suppression évite d'effacer un compte par erreur.
@@ -52,6 +55,8 @@ Les requêtes sont dans `sql/rgpd_tri.sql`. Ce fichier contient des suppressions
 
 ## 4. Mode opératoire pour une demande de suppression
 
+Les demandes arrivent sur l'adresse dédiée au projet, contact.alimendo@gmail.com, publiée sur la page Confidentialité du site. Elle est relevée au moins une fois par semaine.
+
 1. Vérifier que la demande vient de l'adresse email du compte (répondre à cette adresse pour confirmer).
 2. Lancer la requête en passant l'email en variable psql :
 
@@ -70,4 +75,8 @@ Les requêtes sont dans `sql/rgpd_tri.sql`. Ce fichier contient des suppressions
 
 ## 6. Limites connues
 
-Canal de demande de suppression : choix assumé, aucune adresse de contact n'est publiée. Le dépôt est public, y écrire une adresse personnelle l'exposerait. Les demandes sont adressées à l'administratrice. Une adresse dédiée au projet, ajoutée au registre et à la mention d'information de la page Connexion, reste l'évolution prévue avant une ouverture large du site. L'application n'envoie pas d'email : la personne n'est pas prévenue avant la suppression de son compte inactif. Si des sauvegardes de la base sont mises en place, leur durée de rétention devra être ajoutée à ce document : un compte supprimé reste présent dans les sauvegardes jusqu'à leur expiration.
+Canal de demande de suppression : une adresse dédiée au projet (contact.alimendo@gmail.com), distincte de l'adresse personnelle de la responsable, publiée sur la page Confidentialité et dans le registre. La mention d'information de la page Connexion renvoie vers cette page.
+
+L'application n'envoie pas d'email : la personne n'est pas prévenue avant la suppression de son compte inactif.
+
+Un compte supprimé reste présent dans les sauvegardes jusqu'à leur expiration, soit 7 jours au plus. Une restauration de sauvegarde (`deploy/restore_db.sh`) ferait réapparaître les comptes supprimés depuis : après une restauration, relancer les demandes de suppression notées dans le journal de la section 5.

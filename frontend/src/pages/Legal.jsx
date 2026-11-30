@@ -28,7 +28,7 @@ function LegalPage({ title, children }) {
   );
 }
 
-/** Legal notice (French LCEN, art. 6-III). */
+/** Legal notice (French LCEN, art. 1-1, as amended by the SREN law of 21 May 2024). */
 export function MentionsLegales() {
   return (
     <LegalPage title="Mentions légales">
@@ -36,15 +36,26 @@ export function MentionsLegales() {
       <p>
         Alimendo est un projet étudiant non commercial, réalisé par <strong>{LEGAL.editorName}</strong>,
         personne physique, dans le cadre de la certification « Développeur en intelligence
-        artificielle » (RNCP37827). Elle est aussi directrice de la publication.
+        artificielle » (RNCP37827). Elle est aussi directrice de la publication. Le site est édité à
+        titre personnel et non professionnel.
       </p>
       <p>Contact : <ContactEmail /></p>
 
       <h2>Hébergement</h2>
       <p>
-        <Value>{LEGAL.host.name}</Value><br />
-        <Value>{LEGAL.host.address}</Value><br />
-        Téléphone : <Value>{LEGAL.host.phone}</Value>
+        Le site est hébergé sur un serveur mis à disposition gratuitement par un particulier. Pour
+        protéger sa vie privée, son nom, son adresse et son numéro de téléphone ne sont pas publiés
+        ici, alors que l’article 1-1 de la loi pour la confiance dans l’économie numérique (LCEN)
+        le prévoit. L’éditrice connaît l’identité de l’hébergeur et la communiquera à toute autorité
+        judiciaire qui la demande.
+      </p>
+      <p>
+        Cette situation est provisoire : le site sera transféré chez un hébergeur professionnel,
+        dont les coordonnées figureront alors sur cette page.
+      </p>
+      <p>
+        Pour toute question ou réclamation sur le site ou son contenu, y compris le signalement
+        d’un contenu que vous jugez illicite, écrivez à <ContactEmail />.
       </p>
 
       <h2>Nature du service</h2>
