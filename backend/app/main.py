@@ -7,19 +7,23 @@ Documentation interactive : http://localhost:8000/docs
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
-from app.core.config import get_app_settings
+from app.core import metriques
+from app.core.config import get_app_settings, get_ollama_settings
 from app.core.logging_config import configurer_logging
 from app.db.session import dispose_engine, init_engine
 from app.domain.score import referentiel_est_pret
 from app.routers import admin, ai, auth, health, score, search
-from app.services import embedding_service
+from app.services import chroma_service, embedding_service
 
 logger = logging.getLogger(__name__)
 
@@ -80,10 +84,48 @@ async def lifespan(app: FastAPI):
         target=_prechauffer_embeddings, name="prechauffage-embeddings", daemon=True
     ).start()
 
+    # Monitorage (C20) : état des dépendances, relu toutes les 30 secondes.
+    verification = asyncio.create_task(
+        metriques.boucle_verification(_verifications_dependances()),
+        name="verification-dependances",
+    )
+
     yield
 
     logger.info("arrêt de l'API Alimendo")
+    verification.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await verification
     await dispose_engine()
+
+
+def _verifications_dependances() -> dict[str, metriques.Verification]:
+    """Vérifications des dépendances suivies par `alimendo_dependance_disponible`.
+
+    Ce sont les mêmes contrôles que `/health/detail`, plus Ollama. Le client
+    de ChromaDB est synchrone : il tourne dans un thread pour ne pas bloquer
+    la boucle d'événements.
+    """
+
+    async def base_de_donnees() -> bool:
+        async with init_engine().connect() as connexion:
+            await asyncio.wait_for(
+                connexion.execute(text("SELECT 1")),
+                timeout=metriques.DELAI_VERIFICATION_SECONDES,
+            )
+        return True
+
+    async def index_vectoriel() -> bool:
+        return await asyncio.to_thread(chroma_service.est_disponible)
+
+    async def ollama() -> bool:
+        return await metriques.ollama_repond(get_ollama_settings().base_url)
+
+    return {
+        "base_de_donnees": base_de_donnees,
+        "index_vectoriel": index_vectoriel,
+        "ollama": ollama,
+    }
 
 
 def _prechauffer_embeddings() -> None:
@@ -146,6 +188,9 @@ def creer_application() -> FastAPI:
     application.include_router(score.router)
     application.include_router(ai.router)
     application.include_router(admin.router)
+
+    # Métriques HTTP et route /metrics (docs/monitoring.md).
+    metriques.instrumenter(application)
 
     return application
 

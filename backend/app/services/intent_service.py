@@ -35,6 +35,7 @@ from typing import Any
 
 import joblib
 
+from app.core import metriques
 from app.services.intent_safety_net import est_detresse, normaliser
 
 logger = logging.getLogger(__name__)
@@ -291,6 +292,8 @@ def router(question: str) -> ResultatRoutage:
         source,
         confidence,
     )
+    # Monitorage du modèle (C11) : compteurs agrégés, toujours sans la question.
+    metriques.enregistrer_routage(intent.value, source, confidence)
 
     return ResultatRoutage(
         question=question,
@@ -299,3 +302,12 @@ def router(question: str) -> ResultatRoutage:
         confidence=confidence,
         routage=ROUTING[intent],
     )
+
+
+# Monitorage (C11) : les séries de chaque intention et de chaque étage existent
+# dès le démarrage, pour que leur premier événement soit compté.
+metriques.initialiser_series(
+    metriques.INTENT_PREDICTIONS,
+    intent=[i.value for i in Intention],
+    source=["safety_net", "model", "heuristique_provisoire"],
+)

@@ -437,3 +437,43 @@ def test_sans_nom_exact_l_ordre_de_la_recherche_est_conserve():
 
 def test_aucun_candidat():
     assert vision_service.choisir_aliment("tomate", []) is None
+
+
+# Métriques Prometheus (C11) : chaque analyse comptée par résultat.
+
+
+def _valeur(nom: str, **etiquettes: str) -> float:
+    from prometheus_client import REGISTRY
+
+    return REGISTRY.get_sample_value(nom, etiquettes) or 0.0
+
+
+def test_aliment_reconnu_compte_et_observe_confiance_et_duree(monkeypatch, journal, recherche):
+    _ollama_repond(monkeypatch, {"contenu": "aliment_unique", "label": "Tomate", "confidence": 0.98})
+    reconnus = _valeur("alimendo_vlm_analyses_total", resultat=STATUT_RECONNU)
+    confiances = _valeur("alimendo_vlm_confiance_count")
+    durees = _valeur("alimendo_vlm_duree_secondes_count")
+
+    _analyser(_image())
+
+    assert _valeur("alimendo_vlm_analyses_total", resultat=STATUT_RECONNU) == reconnus + 1
+    assert _valeur("alimendo_vlm_confiance_count") == confiances + 1
+    assert _valeur("alimendo_vlm_duree_secondes_count") == durees + 1
+
+
+def test_ollama_injoignable_compte_indisponible_et_pas_echec(monkeypatch, journal, recherche):
+    def gestionnaire(requete: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connexion refusée")
+
+    _brancher_faux_ollama(monkeypatch, gestionnaire)
+    indisponibles = _valeur("alimendo_vlm_analyses_total", resultat="indisponible")
+    echecs = _valeur("alimendo_vlm_analyses_total", resultat=STATUT_ECHEC)
+    durees = _valeur("alimendo_vlm_duree_secondes_count")
+
+    with pytest.raises(vision_service.VLMIndisponibleError):
+        _analyser(_image())
+
+    assert _valeur("alimendo_vlm_analyses_total", resultat="indisponible") == indisponibles + 1
+    assert _valeur("alimendo_vlm_analyses_total", resultat=STATUT_ECHEC) == echecs
+    # La durée d'un appel en échec est mesurée aussi : un délai dépassé doit se voir.
+    assert _valeur("alimendo_vlm_duree_secondes_count") == durees + 1

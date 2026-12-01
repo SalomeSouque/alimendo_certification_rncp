@@ -110,3 +110,49 @@ def test_reasoning_effort_inconnu_refuse(monkeypatch):
     finally:
         # Les tests suivants doivent relire une configuration valide.
         get_mistral_settings.cache_clear()
+
+# Métriques Prometheus (C11) : succès, échecs et tokens comptés à chaque appel.
+
+
+def _valeur(nom: str, **etiquettes: str) -> float:
+    from prometheus_client import REGISTRY
+
+    return REGISTRY.get_sample_value(nom, etiquettes) or 0.0
+
+
+def test_appel_reussi_compte_succes_duree_et_tokens(monkeypatch):
+    _brancher_faux_mistral(monkeypatch, 200, REPONSE_MISTRAL)
+    succes = _valeur("alimendo_llm_requetes_total", statut="succes")
+    entree = _valeur("alimendo_llm_tokens_total", type="entree")
+    sortie = _valeur("alimendo_llm_tokens_total", type="sortie")
+    durees = _valeur("alimendo_llm_duree_secondes_count")
+
+    asyncio.run(llm_mistral.generer_reponse("Une question ?", ["Un extrait."]))
+
+    assert _valeur("alimendo_llm_requetes_total", statut="succes") == succes + 1
+    assert _valeur("alimendo_llm_tokens_total", type="entree") == entree + 120
+    assert _valeur("alimendo_llm_tokens_total", type="sortie") == sortie + 35
+    assert _valeur("alimendo_llm_duree_secondes_count") == durees + 1
+
+
+def test_appel_en_echec_compte_une_erreur(monkeypatch):
+    _brancher_faux_mistral(monkeypatch, 503, {"message": "indisponible"})
+    erreurs = _valeur("alimendo_llm_requetes_total", statut="erreur")
+
+    with pytest.raises(llm_mistral.LLMIndisponibleError):
+        asyncio.run(llm_mistral.generer_reponse("Une question ?", ["Un extrait."]))
+
+    assert _valeur("alimendo_llm_requetes_total", statut="erreur") == erreurs + 1
+
+
+def test_reponse_inexploitable_compte_une_erreur_et_ses_tokens(monkeypatch):
+    _brancher_faux_mistral(monkeypatch, 200, {"usage": {"prompt_tokens": 7}})
+    erreurs = _valeur("alimendo_llm_requetes_total", statut="erreur")
+    entree = _valeur("alimendo_llm_tokens_total", type="entree")
+
+    with pytest.raises(llm_mistral.LLMIndisponibleError):
+        asyncio.run(llm_mistral.generer_reponse("Une question ?", ["Un extrait."]))
+
+    assert _valeur("alimendo_llm_requetes_total", statut="erreur") == erreurs + 1
+    # Les tokens sont facturés même quand la réponse est inexploitable.
+    assert _valeur("alimendo_llm_tokens_total", type="entree") == entree + 7

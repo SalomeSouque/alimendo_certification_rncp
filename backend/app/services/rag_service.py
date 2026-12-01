@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 
+from app.core import metriques
 from app.core.disclaimers import (
     DISCLAIMER_CHATBOT_COURT,
     SECTIONS_SANS_DISCLAIMER,
@@ -115,6 +116,7 @@ async def repondre(question: str) -> ChatResponse:
     # complète pas depuis la connaissance générale du modèle.
     if not extraits:
         logger.warning("aucun extrait remonté - bascule sur le repli §7.3")
+        metriques.enregistrer_reponse_rag(avec_sources=False)
         return ChatResponse(
             reponse=TEXTE_FALLBACK,
             intention=resultat.intent.value,
@@ -124,6 +126,7 @@ async def repondre(question: str) -> ChatResponse:
         )
 
     reponse = await llm_mistral.generer_reponse(question, extraits)
+    metriques.enregistrer_reponse_rag(avec_sources=True)
 
     return ChatResponse(
         reponse=reponse,
