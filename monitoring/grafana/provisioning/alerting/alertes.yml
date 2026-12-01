@@ -1,8 +1,8 @@
-# Alertes Grafana : point de contact Slack, politique de notification et règles.
+# Alertes Grafana : point de contact Discord, politique de notification et règles.
 # Seuils et justifications : docs/monitoring.md § 3.2 (application) et § 4.3 (modèles).
 #
 # Variables lues dans l'environnement du conteneur Grafana (fichier .env, jamais versionné) :
-#   SLACK_WEBHOOK_URL   URL du webhook entrant Slack (secret)
+#   DISCORD_WEBHOOK_URL   URL du webhook du salon Discord des alertes (secret)
 # Grafana ne remplace les variables d'environnement que dans les points de contact,
 # pas dans les règles : le budget de tokens est donc exposé par l'API
 # (alimendo_llm_budget_tokens_jour, lu dans MISTRAL_BUDGET_TOKENS_JOUR).
@@ -17,24 +17,25 @@
 apiVersion: 1
 contactPoints:
 - orgId: 1
-  name: slack-alimendo
+  name: discord-alimendo
   receivers:
-  - uid: slack-alimendo
-    type: slack
+  - uid: discord-alimendo
+    type: discord
     settings:
-      url: ${SLACK_WEBHOOK_URL}
+      url: ${DISCORD_WEBHOOK_URL}
       title: '{{ if eq .Status "firing" }}[{{ .CommonLabels.severite | toUpper }}]{{ else }}[RÉSOLU]{{ end }} {{ .CommonLabels.alertname }}'
-      text: '{{ range .Alerts }}{{ .Annotations.summary }}
+      message: '{{ range .Alerts }}{{ .Annotations.summary }}
 
         {{ .Annotations.description }}
 
         Dashboard : {{ .DashboardURL }}
 
         {{ end }}'
+      use_discord_username: false
     disableResolveMessage: false
 policies:
 - orgId: 1
-  receiver: slack-alimendo
+  receiver: discord-alimendo
   group_by:
   - alertname
   group_wait: 30s

@@ -96,8 +96,8 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_USERS_DEFAULT_LANGUAGE: fr-FR
       GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3001}
-      # Lu par le point de contact Slack (provisioning/alerting/alertes.yml).
-      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      # Lu par le point de contact Discord (provisioning/alerting/alertes.yml).
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     volumes:

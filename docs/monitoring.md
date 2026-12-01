@@ -40,7 +40,7 @@ mise en commun est une décision documentée dans
 
 ```
 API FastAPI ──(/metrics)──> Prometheus ──> Grafana ──> dashboards
-                                              └──────> alertes ──> Slack
+                                              └──────> alertes ──> Discord
 ```
 
 - L'API expose ses métriques au format Prometheus sur `/metrics`. Cette route n'est pas
@@ -185,18 +185,19 @@ Ne déclenchent pas d'alerte, et sont affichés seulement sur le dashboard :
 ## 5. Alertes et canal de notification
 
 Les règles d'alerte sont évaluées par Grafana (Grafana Alerting). Les notifications partent
-vers un canal Slack dédié (`#alimendo-alertes`), par un webhook entrant.
+vers un salon Discord dédié (`#alimendo-alertes`), par un webhook.
 
 - **Pourquoi Grafana Alerting plutôt qu'Alertmanager.** Alertmanager, le composant d'alerte
   historique de Prometheus, est un service de plus à installer et à configurer. Grafana
   évalue les règles sur les mêmes requêtes que les dashboards et gère lui-même les
   notifications. C'est suffisant pour une seule application.
-- **Pourquoi Slack.** Aucun serveur SMTP n'est disponible, l'email est donc exclu. Slack et
-  Microsoft Teams sont les canaux de notification d'équipe les plus répandus en entreprise,
-  et Grafana les prend en charge nativement. Slack se crée gratuitement, sans compte
-  Microsoft 365. Discord est pris en charge lui aussi, mais il est surtout utilisé par des
-  communautés, rarement en entreprise. PagerDuty et Opsgenie servent aux astreintes, que ce
-  projet n'a pas.
+- **Pourquoi Discord.** L'hébergeur ne fournit pas de serveur SMTP, l'email demanderait donc
+  un service d'envoi externe. Grafana prend en charge Discord nativement : un webhook suffit,
+  sans serveur à configurer, et j'y avais déjà un compte. En entreprise, ce rôle revient
+  plutôt à Slack ou à Microsoft Teams, et PagerDuty ou Opsgenie servent aux astreintes. Le
+  choix est provisoire et peu coûteux à changer : seul le point de contact de
+  `alertes.yml` serait à remplacer, les règles restent identiques. Passer à l'email ou à
+  Slack est une évolution prévue (V2).
 - **Contenu d'une notification.** Le nom de l'alerte, sa gravité, la valeur mesurée, le
   seuil et un lien vers le dashboard. Jamais de donnée d'utilisatrice.
 - **Gravité.** Chaque règle porte une étiquette `severite` (`warning` ou `critique`), qui
@@ -240,7 +241,7 @@ par le jury.
   - chaque panneau peut s'afficher en tableau (« Inspect › Data »), plus lisible avec un
     lecteur d'écran qu'un graphique.
 - **Notifications** : les messages d'alerte sont du texte simple, sans information portée
-  par une couleur ou un emoji seul. Ils sont lisibles par un lecteur d'écran dans Slack.
+  par une couleur ou un emoji seul. Ils sont lisibles par un lecteur d'écran dans Discord.
 - **Limite** : les graphiques restent difficiles d'accès avec un lecteur d'écran. La vue en
   tableau et ce document, qui décrit chaque métrique et chaque seuil, en sont l'alternative
   textuelle.
@@ -257,7 +258,7 @@ par le jury.
 | `monitoring/grafana/provisioning/dashboards/alimendo.yml` | Chargement des dashboards depuis les fichiers JSON |
 | `monitoring/grafana/dashboards/application.json` | Dashboard « Alimendo · Application » (C20) |
 | `monitoring/grafana/dashboards/modeles.json` | Dashboard « Alimendo · Modèles » (C11) |
-| `monitoring/grafana/provisioning/alerting/alertes.yml` | Point de contact Slack, politique de notification, 20 règles d'alerte |
+| `monitoring/grafana/provisioning/alerting/alertes.yml` | Point de contact Discord, politique de notification, 20 règles d'alerte |
 
 Tout est provisionné au démarrage de Grafana : rien ne se configure à la main dans
 l'interface. Une modification faite dans l'interface n'est pas conservée. Pour changer un
@@ -270,13 +271,13 @@ dashboard, l'exporter en JSON et remplacer le fichier du dépôt.
 | `GRAFANA_PORT` | `.env` | Port de Grafana sur la boucle locale (3001 par défaut) |
 | `PROMETHEUS_PORT` | `.env` (local) | Port de Prometheus sur la boucle locale (9090 par défaut) |
 | `GRAFANA_ADMIN_PASSWORD` | `.env` | Mot de passe du compte `admin` de Grafana. Obligatoire en production |
-| `SLACK_WEBHOOK_URL` | `.env` | Webhook entrant du canal `#alimendo-alertes`. Secret |
+| `DISCORD_WEBHOOK_URL` | `.env` | Webhook du salon Discord `#alimendo-alertes`. Secret |
 | `MISTRAL_BUDGET_TOKENS_JOUR` | `.env` | Budget journalier de tokens (entier) |
 
 ### 8.3 En local (bac à sable)
 
 ```bash
-# Prérequis : .env rempli (dont SLACK_WEBHOOK_URL pour recevoir les alertes)
+# Prérequis : .env rempli (dont DISCORD_WEBHOOK_URL pour recevoir les alertes)
 docker compose --profile app --profile monitoring up -d --build
 ```
 
@@ -330,12 +331,12 @@ ssh -L 3001:127.0.0.1:3001 <serveur>
 
 ### 9.3 Réagir à une alerte
 
-Chaque notification Slack donne la gravité, le nom de l'alerte, la valeur mesurée, le seuil
+Chaque notification Discord donne la gravité, le nom de l'alerte, la valeur mesurée, le seuil
 et un lien vers le dashboard. La colonne « Action » des parties 3.2 et 4.3 dit quoi vérifier.
 
 **Déclencher une alerte de test** : arrêter un service suivi, par exemple
 `docker compose stop chromadb`. Au bout de 2 minutes, l'alerte « Dépendance indisponible »
-part sur Slack. Relancer le service : un message « RÉSOLU » suit.
+part sur Discord. Relancer le service : un message « RÉSOLU » suit.
 
 ## 10. Données personnelles
 
@@ -365,5 +366,10 @@ part sur Slack. Relancer le service : un message « RÉSOLU » suit.
   indirects (confiance, replis, répartition), pas l'exactitude. Mesurer l'exactitude
   demanderait de conserver et d'étiqueter des questions réelles, ce que le choix RGPD du
   projet exclut.
+- **Coût approché par les tokens.** L'alerte de coût additionne les tokens d'entrée et de
+  sortie, alors qu'un token de sortie coûte quatre fois plus cher. Le budget journalier
+  suppose un ratio moyen d'environ 2 500 tokens d'entrée pour 300 de sortie par question,
+  à vérifier dans les logs (`tokens_entree`, `tokens_sortie`). Si les réponses
+  s'allongeaient nettement, le coût réel monterait plus vite que l'alerte.
 - **Matériel du serveur.** Les seuils de la photo dépendent du temps d'inférence du VLM sur
   le serveur, pas encore mesuré. Ils seront revus après la mesure.

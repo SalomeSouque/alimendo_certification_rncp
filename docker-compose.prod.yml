@@ -191,9 +191,9 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_USERS_DEFAULT_LANGUAGE: fr-FR
-      # Adresse vue depuis le poste, au bout du tunnel SSH (liens des alertes Slack).
+      # Adresse vue depuis le poste, au bout du tunnel SSH (liens des alertes Discord).
       GF_SERVER_ROOT_URL: http://localhost:3001
-      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:?SLACK_WEBHOOK_URL doit être défini dans .env}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?DISCORD_WEBHOOK_URL doit être défini dans .env}
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     volumes:
