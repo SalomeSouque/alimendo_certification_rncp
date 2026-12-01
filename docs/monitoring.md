@@ -1,10 +1,8 @@
 # Monitorage d'Alimendo
 
-> **État du document (01/12/2026)** : les parties 1 à 7 sont rédigées. Elles fixent ce qui
-> est surveillé, avec quels seuils, et pourquoi. Les parties 8 (installation et
-> configuration) et 9 (utilisation) seront complétées pendant la mise en place de la stack
-> (lots 22 à 24). Tant que la stack n'est pas en place, les noms de métriques de ce document
-> servent de contrat pour le code.
+> **État du document (01/12/2026)** : toutes les parties sont rédigées. Les commandes des
+> parties 8 et 9 restent à confirmer au premier lancement de la stack en local (lot 22),
+> puis sur le serveur. Les captures seront ajoutées à ce moment-là.
 
 Ce document décrit le monitorage d'Alimendo : ce qui est mesuré, les seuils d'alerte, le
 choix de l'outillage, son installation et son utilisation. Il s'adresse aux personnes qui
@@ -42,7 +40,7 @@ mise en commun est une décision documentée dans
 
 ```
 API FastAPI ──(/metrics)──> Prometheus ──> Grafana ──> dashboards
-                                              └──────> alertes ──> Slack
+                                              └──────> alertes ──> Discord
 ```
 
 - L'API expose ses métriques au format Prometheus sur `/metrics`. Cette route n'est pas
@@ -66,8 +64,10 @@ versionnés (provisionnement Grafana), et non créés à la main dans l'interfac
 | API joignable | `up{job="api"}` | Prometheus lui-même |
 | État de chaque dépendance | `alimendo_dependance_disponible{dependance}` (1 ou 0) | Mêmes vérifications que `/health/detail` |
 | Tokens Mistral consommés | `alimendo_llm_tokens_total{type}` | Défini en partie 4, utilisé ici pour le coût |
+| Budget journalier de tokens | `alimendo_llm_budget_tokens_jour` | Variable `MISTRAL_BUDGET_TOKENS_JOUR`, exposée par l'API |
 
-`dependance` prend les valeurs `base_de_donnees`, `index_vectoriel` et `ollama`.
+`dependance` prend les valeurs `base_de_donnees`, `index_vectoriel` et `ollama`. L'API les
+vérifie toutes les 30 secondes, en tâche de fond (`app/main.py`).
 
 Les tranches de l'histogramme de temps de réponse doivent contenir les seuils ci-dessous,
 sinon le p95 ne peut pas être comparé à ces seuils :
@@ -92,11 +92,35 @@ fixé à la moitié environ, pour prévenir avant.
 
 **Budget journalier en tokens.** Il se calcule à partir du plafond mensuel de la clé de
 production, réglé dans la console Mistral : plafond mensuel ÷ 30 ÷ prix moyen du token. La
-valeur retenue est notée dans la configuration des alertes (partie 8).
+valeur va dans la variable `MISTRAL_BUDGET_TOKENS_JOUR` du fichier `.env`, jamais dans le
+dépôt. L'API l'expose comme métrique, parce que Grafana ne lit pas les variables
+d'environnement dans ses règles d'alerte. Sans valeur, l'alerte de coût reste muette.
 
 **Faible trafic.** Les alertes de taux et de latence ne sont évaluées que s'il y a eu au
 moins une requête sur la fenêtre. Sans trafic, Grafana classe la règle « sans données » et
 ne notifie pas. Voir la partie 11.
+
+### 3.3 Journalisation
+
+Les métriques disent **quand** et **combien** ; les logs disent **quoi**, pour le
+diagnostic. Chaque événement suivi par une métrique laisse aussi une ligne de log, au
+format `clé=valeur`, écrite sur la sortie standard et conservée par Docker (rotation :
+3 fichiers de 10 Mo).
+
+| Événement | Ligne de log | Métrique associée |
+|---|---|---|
+| Routage d'une question | `routage intent=… source=… confidence=…` (WARNING pour une détresse) | `alimendo_intent_predictions_total` |
+| Appel à Mistral | `appel mistral : statut=… latence_ms=… tokens_entree=… tokens_sortie=…` | `alimendo_llm_*` |
+| Appel à Ollama | `appel ollama : statut=… latence_ms=… json_valide=…` | `alimendo_vlm_*` |
+| Repli du RAG | `aucun extrait remonté - bascule sur le repli §7.3` | `alimendo_rag_reponses_total` |
+| Requête HTTP | journal d'accès d'uvicorn (adresse IP du client, méthode, chemin, statut) | `http_requests_total` |
+
+Règles appliquées (`app/core/logging_config.py`) : jamais le texte d'une question, une
+image, un email ni une clé. Un filtre masque les en-têtes `Authorization` et les clés
+d'API si l'une d'elles apparaissait par erreur.
+
+Les logs restent au format texte : sans outil de centralisation (partie 6), un format JSON
+n'apporterait rien de plus pour la lecture avec `docker compose logs`.
 
 ## 4. Métriques des modèles (C11)
 
@@ -161,18 +185,19 @@ Ne déclenchent pas d'alerte, et sont affichés seulement sur le dashboard :
 ## 5. Alertes et canal de notification
 
 Les règles d'alerte sont évaluées par Grafana (Grafana Alerting). Les notifications partent
-vers un canal Slack dédié (`#alimendo-alertes`), par un webhook entrant.
+vers un salon Discord dédié (`#alimendo-alertes`), par un webhook.
 
 - **Pourquoi Grafana Alerting plutôt qu'Alertmanager.** Alertmanager, le composant d'alerte
   historique de Prometheus, est un service de plus à installer et à configurer. Grafana
   évalue les règles sur les mêmes requêtes que les dashboards et gère lui-même les
   notifications. C'est suffisant pour une seule application.
-- **Pourquoi Slack.** Aucun serveur SMTP n'est disponible, l'email est donc exclu. Slack et
-  Microsoft Teams sont les canaux de notification d'équipe les plus répandus en entreprise,
-  et Grafana les prend en charge nativement. Slack se crée gratuitement, sans compte
-  Microsoft 365. Discord est pris en charge lui aussi, mais il est surtout utilisé par des
-  communautés, rarement en entreprise. PagerDuty et Opsgenie servent aux astreintes, que ce
-  projet n'a pas.
+- **Pourquoi Discord.** L'hébergeur ne fournit pas de serveur SMTP, l'email demanderait donc
+  un service d'envoi externe. Grafana prend en charge Discord nativement : un webhook suffit,
+  sans serveur à configurer, et j'y avais déjà un compte. En entreprise, ce rôle revient
+  plutôt à Slack ou à Microsoft Teams, et PagerDuty ou Opsgenie servent aux astreintes. Le
+  choix est provisoire et peu coûteux à changer : seul le point de contact de
+  `alertes.yml` serait à remplacer, les règles restent identiques. Passer à l'email ou à
+  Slack est une évolution prévue (V2).
 - **Contenu d'une notification.** Le nom de l'alerte, sa gravité, la valeur mesurée, le
   seuil et un lien vers le dashboard. Jamais de donnée d'utilisatrice.
 - **Gravité.** Chaque règle porte une étiquette `severite` (`warning` ou `critique`), qui
@@ -216,23 +241,102 @@ par le jury.
   - chaque panneau peut s'afficher en tableau (« Inspect › Data »), plus lisible avec un
     lecteur d'écran qu'un graphique.
 - **Notifications** : les messages d'alerte sont du texte simple, sans information portée
-  par une couleur ou un emoji seul. Ils sont lisibles par un lecteur d'écran dans Slack.
+  par une couleur ou un emoji seul. Ils sont lisibles par un lecteur d'écran dans Discord.
 - **Limite** : les graphiques restent difficiles d'accès avec un lecteur d'écran. La vue en
   tableau et ce document, qui décrit chaque métrique et chaque seuil, en sont l'alternative
   textuelle.
 
 ## 8. Installation et configuration
 
-*À compléter pendant la mise en place (lots 22 à 24) : services dans `docker-compose.yml`
-et `docker-compose.prod.yml`, configuration de Prometheus, provisionnement de Grafana
-(source de données, dashboards, règles d'alerte, point de contact Slack), variables
-d'environnement, budget journalier de tokens, test de la chaîne en local (bac à sable) puis
-sur le serveur.*
+### 8.1 Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `backend/app/core/metriques.py` | Définition des métriques, route `/metrics`, vérification des dépendances |
+| `monitoring/prometheus/prometheus.yml` | Cible collectée (`api:8000/metrics`) et fréquence (30 s) |
+| `monitoring/grafana/provisioning/datasources/prometheus.yml` | Source de données Prometheus |
+| `monitoring/grafana/provisioning/dashboards/alimendo.yml` | Chargement des dashboards depuis les fichiers JSON |
+| `monitoring/grafana/dashboards/application.json` | Dashboard « Alimendo · Application » (C20) |
+| `monitoring/grafana/dashboards/modeles.json` | Dashboard « Alimendo · Modèles » (C11) |
+| `monitoring/grafana/provisioning/alerting/alertes.yml` | Point de contact Discord, politique de notification, 20 règles d'alerte |
+
+Tout est provisionné au démarrage de Grafana : rien ne se configure à la main dans
+l'interface. Une modification faite dans l'interface n'est pas conservée. Pour changer un
+dashboard, l'exporter en JSON et remplacer le fichier du dépôt.
+
+### 8.2 Variables d'environnement
+
+| Variable | Où | Rôle |
+|---|---|---|
+| `GRAFANA_PORT` | `.env` | Port de Grafana sur la boucle locale (3001 par défaut) |
+| `PROMETHEUS_PORT` | `.env` (local) | Port de Prometheus sur la boucle locale (9090 par défaut) |
+| `GRAFANA_ADMIN_PASSWORD` | `.env` | Mot de passe du compte `admin` de Grafana. Obligatoire en production |
+| `DISCORD_WEBHOOK_URL` | `.env` | Webhook du salon Discord `#alimendo-alertes`. Secret |
+| `MISTRAL_BUDGET_TOKENS_JOUR` | `.env` | Budget journalier de tokens (entier) |
+
+### 8.3 En local (bac à sable)
+
+```bash
+# Prérequis : .env rempli (dont DISCORD_WEBHOOK_URL pour recevoir les alertes)
+docker compose --profile app --profile monitoring up -d --build
+```
+
+| Service | Adresse |
+|---|---|
+| Grafana | http://localhost:3001 (compte `admin`) |
+| Prometheus | http://localhost:9090 |
+| Métriques brutes de l'API | http://localhost:8000/metrics |
+
+Vérifications :
+
+1. Prometheus › *Status* › *Targets* : la cible `api` est `UP`.
+2. Grafana › *Dashboards* › dossier *Alimendo* : les deux dashboards s'affichent.
+3. Grafana › *Alerting* › *Alert rules* : 20 règles dans les groupes `application` et
+   `modeles`.
+4. Alerte de test : voir la partie 9.3.
+
+Sans le profil `ai`, Ollama ne tourne pas : la dépendance `ollama` passe à 0 et l'alerte
+« Dépendance indisponible » se déclenche au bout de 2 minutes. C'est attendu.
+
+### 8.4 Sur le serveur
+
+Prometheus et Grafana n'ont pas de profil dans `docker-compose.prod.yml` : `deploy/deploy.sh`
+les démarre avec le reste de la stack. Ils sont sur le réseau interne, sans label Traefik.
+Grafana écoute seulement sur la boucle locale du serveur. La route publique `/api/metrics`
+est renvoyée vers la page de maintenance, comme `/api/health/detail`.
+
+```bash
+# Depuis le poste : tunnel SSH vers Grafana, puis http://localhost:3001
+ssh -L 3001:127.0.0.1:3001 <serveur>
+```
 
 ## 9. Utilisation
 
-*À compléter : ouvrir Grafana (en local, puis par tunnel SSH en production), lire chaque
-dashboard, réagir à une alerte, déclencher une alerte de test.*
+### 9.1 Lire le dashboard « Application »
+
+- **Disponibilité** : l'API et chaque dépendance, écrites « Disponible » ou
+  « Indisponible ».
+- **Temps de réponse** : le p95 de chaque parcours, avec ses lignes de seuil. À lire avec
+  le panneau « Requêtes par minute » : avec peu de requêtes, un seul appel lent fait monter
+  le p95.
+- **Trafic et erreurs** : requêtes par route, taux de réponses 5xx.
+- **Coût** : tokens des dernières 24 h et budget journalier.
+
+### 9.2 Lire le dashboard « Modèles »
+
+- **Classifieur** : répartition des intentions, étage de décision, confiance médiane et part
+  des prédictions sous 0,3, à comparer aux valeurs de référence (partie 4.2).
+- **RAG et Mistral** : part des replis, taux d'échec et durée des appels.
+- **VLM** : résultats des analyses, part sans réponse d'Ollama, durée et confiance.
+
+### 9.3 Réagir à une alerte
+
+Chaque notification Discord donne la gravité, le nom de l'alerte, la valeur mesurée, le seuil
+et un lien vers le dashboard. La colonne « Action » des parties 3.2 et 4.3 dit quoi vérifier.
+
+**Déclencher une alerte de test** : arrêter un service suivi, par exemple
+`docker compose stop chromadb`. Au bout de 2 minutes, l'alerte « Dépendance indisponible »
+part sur Discord. Relancer le service : un message « RÉSOLU » suit.
 
 ## 10. Données personnelles
 
@@ -241,10 +345,18 @@ dashboard, réagir à une alerte, déclencher une alerte de test.*
   question ni aucune image n'entre dans une métrique.
 - Les métriques sont des compteurs agrégés : elles ne permettent pas de retrouver une
   requête ni une personne.
+- Les journaux d'accès contiennent l'adresse IP des clients. Ils relèvent de la ligne
+  « journaux techniques » du registre, comme les logs de Traefik.
 - Prometheus conserve les métriques 15 jours. Cette durée figure dans le registre des
   traitements, à la ligne « journaux techniques ».
 
 ## 11. Limites connues
+
+- **Premier événement d'une série.** Une métrique HTTP n'existe qu'après la première requête
+  sur sa route, et `rate()` ne compte pas cet événement. En trafic continu, l'effet est
+  négligeable. Pour tester une alerte de latence ou d'erreur, il faut envoyer du trafic
+  pendant plusieurs minutes. Les métriques des modèles, elles, sont créées à 0 au démarrage
+  de l'API : leur premier événement est compté.
 
 - **Faible trafic.** Avec quelques utilisatrices, un p95 calculé sur 5 minutes repose sur
   très peu de requêtes : une seule requête lente suffit à le faire monter. Les seuils
@@ -254,5 +366,10 @@ dashboard, réagir à une alerte, déclencher une alerte de test.*
   indirects (confiance, replis, répartition), pas l'exactitude. Mesurer l'exactitude
   demanderait de conserver et d'étiqueter des questions réelles, ce que le choix RGPD du
   projet exclut.
+- **Coût approché par les tokens.** L'alerte de coût additionne les tokens d'entrée et de
+  sortie, alors qu'un token de sortie coûte quatre fois plus cher. Le budget journalier
+  suppose un ratio moyen d'environ 2 500 tokens d'entrée pour 300 de sortie par question,
+  à vérifier dans les logs (`tokens_entree`, `tokens_sortie`). Si les réponses
+  s'allongeaient nettement, le coût réel monterait plus vite que l'alerte.
 - **Matériel du serveur.** Les seuils de la photo dépendent du temps d'inférence du VLM sur
   le serveur, pas encore mesuré. Ils seront revus après la mesure.

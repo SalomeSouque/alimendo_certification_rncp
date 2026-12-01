@@ -30,6 +30,7 @@ import httpx
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import metriques
 from app.core.config import get_ollama_settings
 from app.core.disclaimers import (
     CITATION_SOURCE_COURTE,
@@ -256,6 +257,9 @@ async def _appeler_vlm(image_jpeg: bytes) -> ReponseVLM | None:
             _latence_ms(debut),
         )
         raise VLMIndisponibleError("Le service de reconnaissance photo est injoignable.") from exc
+    finally:
+        # Monitorage du modèle (C11) : durée de chaque appel, réussi ou non.
+        metriques.enregistrer_duree_vlm(time.perf_counter() - debut)
 
     try:
         donnees = reponse.json()
@@ -341,8 +345,20 @@ async def _journaliser(
     statut: str,
     reponse: ReponseVLM | None,
     id_aliment: int | None,
+    resultat_metrique: str | None = None,
 ) -> None:
-    """Écrit l'inférence dans `log_vlm`. Une panne ici ne casse jamais la réponse."""
+    """Écrit l'inférence dans `log_vlm` et la compte dans les métriques.
+
+    Une panne ici ne casse jamais la réponse.
+
+    Args:
+        resultat_metrique: résultat compté dans `alimendo_vlm_analyses_total`
+            quand il diffère du statut de `log_vlm` (`indisponible`, que
+            `log_vlm` enregistre comme un échec).
+    """
+    metriques.enregistrer_analyse_vlm(
+        resultat_metrique or statut, reponse.confiance if reponse else None
+    )
     try:
         await log_vlm_repository.enregistrer(
             session,
@@ -381,7 +397,13 @@ async def analyser_image(session: AsyncSession, image: bytes) -> VisionResponse:
     try:
         reponse = await _appeler_vlm(image_jpeg)
     except VLMIndisponibleError:
-        await _journaliser(session, statut=STATUT_ECHEC, reponse=None, id_aliment=None)
+        await _journaliser(
+            session,
+            statut=STATUT_ECHEC,
+            reponse=None,
+            id_aliment=None,
+            resultat_metrique="indisponible",
+        )
         raise
 
     # Réponse inexploitable, photo sans aliment unique, ou modèle trop incertain.
@@ -432,3 +454,10 @@ async def analyser_image(session: AsyncSession, image: bytes) -> VisionResponse:
         id_aliment=aliment.id_aliment,
         resultat=detail,
     )
+
+# Monitorage (C11) : une série par résultat dès le démarrage, pour que le premier
+# événement de chacun soit compté (« indisponible » n'existe pas dans log_vlm).
+metriques.initialiser_series(
+    metriques.VLM_ANALYSES,
+    resultat=[STATUT_RECONNU, STATUT_NON_RAPPROCHE, STATUT_ECHEC, "indisponible"],
+)

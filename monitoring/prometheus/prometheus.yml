@@ -1,0 +1,15 @@
+# Configuration de Prometheus (docs/monitoring.md § 8).
+# La durée de conservation (15 jours) est passée en option de lancement
+# dans docker-compose : elle ne se règle pas dans ce fichier.
+
+global:
+  # Une collecte toutes les 30 s suffit au besoin et limite le stockage.
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  # L'API FastAPI, jointe par le réseau Docker (jamais par le proxy public).
+  - job_name: api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8000"]

@@ -1,0 +1,934 @@
+# Alertes Grafana : point de contact Discord, politique de notification et règles.
+# Seuils et justifications : docs/monitoring.md § 3.2 (application) et § 4.3 (modèles).
+#
+# Variables lues dans l'environnement du conteneur Grafana (fichier .env, jamais versionné) :
+#   DISCORD_WEBHOOK_URL   URL du webhook du salon Discord des alertes (secret)
+# Grafana ne remplace les variables d'environnement que dans les points de contact,
+# pas dans les règles : le budget de tokens est donc exposé par l'API
+# (alimendo_llm_budget_tokens_jour, lu dans MISTRAL_BUDGET_TOKENS_JOUR).
+#
+# Les modèles de message utilisent .Labels et .Values (et non les raccourcis
+# préfixés par un dollar) : un dollar serait pris pour une variable d'environnement.
+# Chaque règle suit le même schéma : A = requête PromQL, B = dernière valeur
+# (les valeurs vides sont ignorées), C = comparaison au seuil.
+# Sans trafic, la requête est vide : la règle passe en « sans données » et ne notifie pas,
+# sauf pour l'API et les dépendances, où l'absence de données est elle-même une panne.
+
+apiVersion: 1
+contactPoints:
+- orgId: 1
+  name: discord-alimendo
+  receivers:
+  - uid: discord-alimendo
+    type: discord
+    settings:
+      url: ${DISCORD_WEBHOOK_URL}
+      title: '{{ if eq .Status "firing" }}[{{ .CommonLabels.severite | toUpper }}]{{ else }}[RÉSOLU]{{ end }} {{ .CommonLabels.alertname }}'
+      message: '{{ range .Alerts }}{{ .Annotations.summary }}
+
+        {{ .Annotations.description }}
+
+        Dashboard : {{ .DashboardURL }}
+
+        {{ end }}'
+      use_discord_username: false
+    disableResolveMessage: false
+policies:
+- orgId: 1
+  receiver: discord-alimendo
+  group_by:
+  - alertname
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+groups:
+- orgId: 1
+  name: application
+  folder: Alimendo
+  interval: 1m
+  rules:
+  - uid: api-injoignable
+    title: API injoignable
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: up{job="api"}
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+    noDataState: Alerting
+    execErrState: Error
+    for: 1m
+    labels:
+      severite: critique
+    annotations:
+      summary: L'API ne répond plus à Prometheus.
+      description: 'Prometheus ne parvient pas à collecter /metrics depuis 1 min : plus aucune fonction ne marche.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: dependance-indisponible
+    title: Dépendance indisponible
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: min by (dependance) (alimendo_dependance_disponible)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+    noDataState: Alerting
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: critique
+    annotations:
+      summary: 'Une dépendance ne répond plus : {{ index .Labels "dependance" }}.'
+      description: 'Indisponible depuis 2 min. Base : recherche et score coupés. Index vectoriel : chatbot coupé. Ollama : photo coupée.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-donnees-warning
+    title: Recherche et score lents (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/search/aliments|/score/.+"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2.5
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: warning
+    annotations:
+      summary: Temps de réponse p95 de la recherche et du score au-dessus de 2.5 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 5 s.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-donnees-critique
+    title: Recherche et score lents (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/search/aliments|/score/.+"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 5
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: critique
+    annotations:
+      summary: Temps de réponse p95 de la recherche et du score au-dessus de 5 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 5 s.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-chatbot-warning
+    title: Chatbot lent (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/ai/chat"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 15
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: warning
+    annotations:
+      summary: Temps de réponse p95 du chatbot au-dessus de 15 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 30 s.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-chatbot-critique
+    title: Chatbot lent (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/ai/chat"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 30
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: critique
+    annotations:
+      summary: Temps de réponse p95 du chatbot au-dessus de 30 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 30 s.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-photo-warning
+    title: Photo lente (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/ai/vision"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 30
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: warning
+    annotations:
+      summary: Temps de réponse p95 de la photo au-dessus de 30 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Au-delà du délai d''attente d''Ollama, la photo échoue : voir l''alerte « VLM indisponible ».'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-sonde-warning
+    title: Sonde /health lente (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/health"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: warning
+    annotations:
+      summary: Temps de réponse p95 de la sonde /health au-dessus de 0.5 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. La sonde ne fait aucun calcul : toute l''API est ralentie.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: latence-sonde-critique
+    title: Sonde /health lente (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~"/health"}[5m])))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: critique
+    annotations:
+      summary: Temps de réponse p95 de la sonde /health au-dessus de 2 s.
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. La sonde ne fait aucun calcul : toute l''API est ralentie.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: erreurs-5xx-warning
+    title: Erreurs serveur (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: (sum(rate(http_requests_total{status="5xx"}[5m])) or vector(0)) / sum(rate(http_requests_total[5m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.05
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: warning
+    annotations:
+      summary: Plus de 5 % de réponses 5xx sur 5 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: erreurs-5xx-critique
+    title: Erreurs serveur (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: (sum(rate(http_requests_total{status="5xx"}[5m])) or vector(0)) / sum(rate(http_requests_total[5m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.1
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: critique
+    annotations:
+      summary: Plus de 10 % de réponses 5xx sur 5 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: cout-mistral-warning
+    title: Budget Mistral (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 86400
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_llm_tokens_total[24h])) / scalar(alimendo_llm_budget_tokens_jour > 0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: warning
+    annotations:
+      summary: Plus de 50 % du budget journalier de tokens consommés sur 24 h.
+      description: 'Consommation : {{ humanizePercentage (index .Values "B").Value }} du budget. Au plafond, la console Mistral coupe le chatbot.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+  - uid: cout-mistral-critique
+    title: Budget Mistral (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 86400
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_llm_tokens_total[24h])) / scalar(alimendo_llm_budget_tokens_jour > 0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.8
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: critique
+    annotations:
+      summary: Plus de 80 % du budget journalier de tokens consommés sur 24 h.
+      description: 'Consommation : {{ humanizePercentage (index .Values "B").Value }} du budget. Au plafond, la console Mistral coupe le chatbot.'
+      __dashboardUid__: alimendo-application
+    isPaused: false
+- orgId: 1
+  name: modeles
+  folder: Alimendo
+  interval: 1m
+  rules:
+  - uid: classifieur-repli
+    title: Classifieur non chargé
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_intent_predictions_total{source="heuristique_provisoire"}[5m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: critique
+    annotations:
+      summary: 'Le chatbot route les questions par mots-clés : le modèle n''est pas chargé.'
+      description: Vérifier le fichier du modèle et /health/detail.
+      __dashboardUid__: alimendo-modeles
+    isPaused: false
+  - uid: classifieur-confiance-basse
+    title: Confiance du classifieur en baisse
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 604800
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: (sum(increase(alimendo_intent_confidence_bucket{le="0.3"}[7d])) / sum(increase(alimendo_intent_confidence_count[7d]))) and on() (sum(increase(alimendo_intent_confidence_count[7d])) >= 20)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: warning
+    annotations:
+      summary: Plus de 50 % des prédictions du modèle ont une confiance inférieure à 0,3 sur 7 jours.
+      description: 'Part mesurée : {{ humanizePercentage (index .Values "B").Value }} (référence du jeu de test : 30 %). Revue à faire : candidat au réentraînement.'
+      __dashboardUid__: alimendo-modeles
+    isPaused: false
+  - uid: rag-repli
+    title: Replis du RAG fréquents
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 86400
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: (sum(increase(alimendo_rag_reponses_total{resultat="repli"}[24h])) / sum(increase(alimendo_rag_reponses_total[24h]))) and on() (sum(increase(alimendo_rag_reponses_total[24h])) >= 10)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: warning
+    annotations:
+      summary: Plus de la moitié des réponses du RAG sont des replis sur 24 h.
+      description: 'Part mesurée : {{ humanizePercentage (index .Values "B").Value }}. Vérifier l''index et le corpus.'
+      __dashboardUid__: alimendo-modeles
+    isPaused: false
+  - uid: mistral-echecs-warning
+    title: Échecs Mistral (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_llm_requetes_total{statut="erreur"}[15m])) / sum(increase(alimendo_llm_requetes_total[15m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.1
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: warning
+    annotations:
+      summary: Plus de 10 % des appels à Mistral en échec sur 15 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Vérifier le statut de Mistral, la clé et le plafond de dépense.'
+      __dashboardUid__: alimendo-modeles
+    isPaused: false
+  - uid: mistral-echecs-critique
+    title: Échecs Mistral (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_llm_requetes_total{statut="erreur"}[15m])) / sum(increase(alimendo_llm_requetes_total[15m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.25
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: critique
+    annotations:
+      summary: Plus de 25 % des appels à Mistral en échec sur 15 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Vérifier le statut de Mistral, la clé et le plafond de dépense.'
+      __dashboardUid__: alimendo-modeles
+    isPaused: false
+  - uid: vlm-indisponible-warning
+    title: VLM indisponible (warning)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_vlm_analyses_total{resultat="indisponible"}[15m])) / sum(increase(alimendo_vlm_analyses_total[15m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.1
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: warning
+    annotations:
+      summary: Plus de 10 % des analyses de photo sans réponse d'Ollama sur 15 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Ollama arrêté, saturé ou trop lent pour son délai d''attente.'
+      __dashboardUid__: alimendo-modeles
+    isPaused: false
+  - uid: vlm-indisponible-critique
+    title: VLM indisponible (critique)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(alimendo_vlm_analyses_total{resultat="indisponible"}[15m])) / sum(increase(alimendo_vlm_analyses_total[15m]))
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.2
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severite: critique
+    annotations:
+      summary: Plus de 20 % des analyses de photo sans réponse d'Ollama sur 15 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Ollama arrêté, saturé ou trop lent pour son délai d''attente.'
+      __dashboardUid__: alimendo-modeles
+    isPaused: false

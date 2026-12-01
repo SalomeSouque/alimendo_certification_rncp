@@ -10,8 +10,10 @@ l'erreur la plus grave du chatbot. Sur le jeu de test, le modèle seul retrouve
 
 Origine : transcription à l'identique de la cellule « Filet de sécurité
 déterministe » du notebook `02_classifieur.ipynb` (dépôt alimendo_data_science).
-Toute modification des motifs doit être faite dans les deux dépôts, et la
-version `VERSION_FILET` incrémentée.
+Ce fichier est désormais la seule référence : le script d'entraînement
+(`backend/ml/train_intent_classifier.py`) l'importe. Toute modification des
+motifs incrémente `VERSION_FILET`, puis le modèle est réentraîné et les tests
+de `tests/ml/` relancés (docs/tests_ml.md).
 
 Aucune dépendance externe : le filet fonctionne même si le modèle est absent.
 """

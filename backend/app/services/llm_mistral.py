@@ -11,6 +11,7 @@ import time
 
 import httpx
 
+from app.core import metriques
 from app.core.config import get_mistral_settings
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,11 @@ class LLMIndisponibleError(RuntimeError):
 def _latence_ms(debut: float) -> int:
     """Durée écoulée depuis `debut` (time.perf_counter), en millisecondes."""
     return round((time.perf_counter() - debut) * 1000)
+
+
+def _duree_s(debut: float) -> float:
+    """Durée écoulée depuis `debut` (time.perf_counter), en secondes."""
+    return time.perf_counter() - debut
 
 
 # Prompt système du chatbot.
@@ -106,6 +112,7 @@ async def generer_reponse(question: str, extraits: list[str]) -> str:
             exc.response.status_code,
             _latence_ms(debut),
         )
+        metriques.enregistrer_appel_llm(succes=False, duree_secondes=_duree_s(debut))
         raise LLMIndisponibleError(
             "Le service de génération est momentanément indisponible."
         ) from exc
@@ -115,6 +122,7 @@ async def generer_reponse(question: str, extraits: list[str]) -> str:
             type(exc).__name__,
             _latence_ms(debut),
         )
+        metriques.enregistrer_appel_llm(succes=False, duree_secondes=_duree_s(debut))
         raise LLMIndisponibleError(
             "Le service de génération est momentanément indisponible."
         ) from exc
@@ -129,11 +137,20 @@ async def generer_reponse(question: str, extraits: list[str]) -> str:
         usage.get("prompt_tokens"),
         usage.get("completion_tokens"),
     )
+    # Les tokens sont facturés même si la réponse est ensuite inexploitable.
+    mesure = {
+        "duree_secondes": _duree_s(debut),
+        "tokens_entree": usage.get("prompt_tokens"),
+        "tokens_sortie": usage.get("completion_tokens"),
+    }
     try:
-        return donnees["choices"][0]["message"]["content"].strip()
+        texte = donnees["choices"][0]["message"]["content"].strip()
     except (KeyError, IndexError, AttributeError) as exc:
         # Seulement les clés : le contenu peut reprendre des propos de santé.
         logger.error("réponse Mistral inattendue, clés reçues : %s", sorted(donnees))
+        metriques.enregistrer_appel_llm(succes=False, **mesure)
         raise LLMIndisponibleError(
             "Réponse inexploitable du service de génération."
         ) from exc
+    metriques.enregistrer_appel_llm(succes=True, **mesure)
+    return texte

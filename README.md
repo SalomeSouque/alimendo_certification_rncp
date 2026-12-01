@@ -25,6 +25,7 @@ de sources sélectionnées.
 | LLM (chatbot RAG) | Mistral Small (`mistral-small-2603`), via l'API Mistral |
 | Routage d'intention | Classifieur scikit-learn (TF-IDF + régression logistique), 5 classes, avec filet de sécurité déterministe |
 | Qualité | `ruff`, `pytest`, CI GitHub Actions (frontend + backend) |
+| Monitorage | Prometheus et Grafana (profil `monitoring`), alertes sur Discord |
 
 **Prochaine étape (non branchée) :** reconnaissance d'aliments par photo via un
 VLM Qwen3-VL 4B servi par Ollama (service `ollama`, profil `ai`).
@@ -201,6 +202,11 @@ Une seconde chaîne, `.github/workflows/ml-intent.yml`, valide les données,
 réentraîne le classifieur d'intention et publie son rapport d'évaluation sur
 chaque PR qui le concerne : voir [`docs/ci_ml.md`](docs/ci_ml.md).
 
+Le monitorage de l'application et des modèles (métriques, seuils, alertes,
+installation) est décrit dans [`docs/monitoring.md`](docs/monitoring.md) :
+`docker compose --profile app --profile monitoring up -d`, puis Grafana sur
+http://localhost:3001.
+
 Le service Mistral (chatbot) a sa propre documentation et ses tests de
 validation sur le vrai service : [`docs/services/mistral.md`](docs/services/mistral.md).
 
@@ -234,6 +240,7 @@ Toutes les variables sont décrites dans `.env.example`. Les principales :
 | `MISTRAL_API_KEY` | Clé de l'API Mistral (chatbot RAG) |
 | `BCRYPT_ROUNDS` | Coût du hachage bcrypt |
 | `CHROMADB_PORT`, `FRONTEND_PORT`, `FASTAPI_PORT`, `OLLAMA_PORT` | Ports hôte des services |
+| `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`, `DISCORD_WEBHOOK_URL`, `MISTRAL_BUDGET_TOKENS_JOUR` | Monitorage : voir `docs/monitoring.md` § 8.2 |
 
 Aucun secret ne doit figurer dans le code ou les commits : seul `.env.example`
 (sans valeurs sensibles) est versionné.

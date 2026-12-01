@@ -141,6 +141,11 @@ services:
       - "traefik.http.routers.alimendo-health.entrypoints=${TRAEFIK_ENTRYPOINT}"
       - "traefik.http.routers.alimendo-health.tls.certresolver=${TRAEFIK_CERTRESOLVER}"
       - "traefik.http.routers.alimendo-health.service=alimendo-maint"
+      # /api/metrics : non public non plus (lu par Prometheus sur le réseau interne).
+      - "traefik.http.routers.alimendo-metrics.rule=Host(`${APP_DOMAIN}`) && Path(`/api/metrics`)"
+      - "traefik.http.routers.alimendo-metrics.entrypoints=${TRAEFIK_ENTRYPOINT}"
+      - "traefik.http.routers.alimendo-metrics.tls.certresolver=${TRAEFIK_CERTRESOLVER}"
+      - "traefik.http.routers.alimendo-metrics.service=alimendo-maint"
 
   # VLM : décision en attente des relevés du serveur (GPU ou non).
   # Pas de réservation GPU ici : à ajouter seulement si le serveur a une carte NVIDIA
@@ -157,6 +162,48 @@ services:
       OLLAMA_MAX_LOADED_MODELS: "1"
     networks: [internal]
 
+  # Monitorage (docs/monitoring.md). Sans profil : démarré avec la stack par deploy.sh.
+  # Aucun label Traefik : jamais public. Accès par tunnel SSH uniquement :
+  #   ssh -L 3001:127.0.0.1:${GRAFANA_PORT} <serveur>   puis http://localhost:3001
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Durée inscrite au registre des traitements (journaux techniques).
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks: [internal]
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD doit être défini dans .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
+      # Adresse vue depuis le poste, au bout du tunnel SSH (liens des alertes Discord).
+      GF_SERVER_ROOT_URL: http://localhost:3001
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?DISCORD_WEBHOOK_URL doit être défini dans .env}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks: [internal]
+
 networks:
   # Réseau privé : db, chromadb et ollama ne sont jamais vus par Traefik.
   internal: {}
@@ -168,3 +215,5 @@ volumes:
   pgdata:
   chroma_data:
   ollama_models:
+  prometheus_data:
+  grafana_data:
