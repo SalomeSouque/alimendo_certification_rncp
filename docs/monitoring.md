@@ -310,6 +310,11 @@ est renvoyée vers la page de maintenance, comme `/api/health/detail`.
 ssh -L 3001:127.0.0.1:3001 <serveur>
 ```
 
+Avant l'ouverture, `deploy/verif_ouverture.sh` (section « Monitorage ») contrôle sur le
+serveur : `/api/metrics` en 503 depuis le domaine, Grafana sur la seule boucle locale,
+aucun port publié pour Prometheus, la cible `api` à l'état UP, aucune adresse email ou IP
+dans les étiquettes, le budget de tokens exposé et le webhook Discord renseigné.
+
 ## 9. Utilisation
 
 ### 9.1 Lire le dashboard « Application »
@@ -346,9 +351,11 @@ part sur Discord. Relancer le service : un message « RÉSOLU » suit.
 - Les métriques sont des compteurs agrégés : elles ne permettent pas de retrouver une
   requête ni une personne.
 - Les journaux d'accès contiennent l'adresse IP des clients. Ils relèvent de la ligne
-  « journaux techniques » du registre, comme les logs de Traefik.
-- Prometheus conserve les métriques 15 jours. Cette durée figure dans le registre des
-  traitements, à la ligne « journaux techniques ».
+  « journaux techniques » du registre (6 mois au plus), comme les logs de Traefik.
+- Prometheus conserve les métriques 15 jours. Sans donnée personnelle, elles sont hors champ
+  du registre : ce choix est expliqué dans `docs/rgpd/README.md` (« Choix assumés »).
+- `deploy/verif_ouverture.sh` vérifie avant l'ouverture qu'aucune étiquette de métrique ne
+  contient d'adresse email ou IP.
 
 ## 11. Limites connues
 

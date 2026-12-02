@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checklist technique d'ouverture du site (lot 39), à lancer sur le serveur.
+# Checklist technique d'ouverture du site (lots 39 et 40), à lancer sur le serveur.
 #
 # Usage (racine du dépôt, application déployée) :
 #   ./deploy/verif_ouverture.sh | tee ~/verif_ouverture_$(date +%Y%m%d).txt
@@ -83,6 +83,70 @@ echo "       $(ls -1 "$BACKUP_DIR"/alimendo_*.dump 2>/dev/null | wc -l) dump(s) 
 crontab -l 2>/dev/null | grep -q backup_db.sh \
   && echo "OK     cron de sauvegarde en place" \
   || { echo "ÉCHEC  cron de sauvegarde absent (crontab -l)"; ECHECS=$((ECHECS + 1)); }
+
+echo "-- Monitorage (docs/monitoring.md)"
+verifier "/api/metrics non public"           503 "$(code "$API/metrics")"
+
+lire_env() { sed -n "s/^$1=//p" .env | tr -d '"'\''[:space:]'; }
+GRAFANA_PORT="$(lire_env GRAFANA_PORT)"; GRAFANA_PORT="${GRAFANA_PORT:-3001}"
+if ! ECOUTE="$(ss -Htln 2>/dev/null | awk '{print $4}')" || [[ -z "$ECOUTE" ]]; then
+  echo "ÉCHEC  ss indisponible : ports d'écoute non vérifiés (paquet iproute2)"
+  ECHECS=$((ECHECS + 1))
+elif grep -qE ":${GRAFANA_PORT}\$" <<<"$ECOUTE" && ! grep -E ":${GRAFANA_PORT}\$" <<<"$ECOUTE" | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then
+  echo "OK     Grafana n'écoute que sur la boucle locale (port $GRAFANA_PORT)"
+else
+  echo "ÉCHEC  Grafana absent ou exposé hors de la boucle locale (ss -tln, port $GRAFANA_PORT)"
+  ECHECS=$((ECHECS + 1))
+fi
+if [[ -z "$ECOUTE" ]]; then
+  :
+elif grep -qE ':9090$' <<<"$ECOUTE"; then
+  echo "ÉCHEC  un port 9090 est ouvert sur le serveur : Prometheus ne doit publier aucun port"
+  ECHECS=$((ECHECS + 1))
+else
+  echo "OK     Prometheus ne publie aucun port"
+fi
+verifier "Grafana répond par la boucle locale"   200 "$(code "http://127.0.0.1:${GRAFANA_PORT}/api/health")"
+
+CIBLES="$("${DC[@]}" exec -T prometheus wget -qO- http://localhost:9090/api/v1/targets 2>/dev/null)"
+if grep -q '"job":"api"' <<<"$CIBLES" && grep -q '"health":"up"' <<<"$CIBLES"; then
+  echo "OK     Prometheus collecte l'API (cible api UP)"
+else
+  echo "ÉCHEC  cible api absente ou DOWN dans Prometheus (Status > Targets)"
+  ECHECS=$((ECHECS + 1))
+fi
+
+# Lu sur le réseau interne, comme Prometheus : /metrics n'est pas joignable depuis le domaine.
+METRIQUES="$("${DC[@]}" exec -T api python -c \
+  "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/metrics').read().decode())" 2>/dev/null)"
+if [[ -z "$METRIQUES" ]]; then
+  echo "ÉCHEC  /metrics illisible depuis le conteneur api"
+  ECHECS=$((ECHECS + 1))
+else
+  # RGPD : aucune adresse email ni adresse IP dans les étiquettes des métriques.
+  ETIQUETTES="$(grep -v '^#' <<<"$METRIQUES" | grep -oE '\{[^}]*\}')"
+  if grep -qE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|([0-9]{1,3}\.){3}[0-9]{1,3}' <<<"$ETIQUETTES"; then
+    echo "ÉCHEC  une étiquette de métrique contient une adresse email ou IP (RGPD)"
+    ECHECS=$((ECHECS + 1))
+  else
+    echo "OK     aucune adresse email ni IP dans les étiquettes des métriques (RGPD)"
+  fi
+  BUDGET="$(sed -n 's/^alimendo_llm_budget_tokens_jour \([0-9.e+]*\)$/\1/p' <<<"$METRIQUES")"
+  if awk -v b="${BUDGET:-0}" 'BEGIN { exit !(b > 0) }'; then
+    echo "OK     budget journalier de tokens exposé ($BUDGET)"
+  else
+    echo "ÉCHEC  budget de tokens absent : MISTRAL_BUDGET_TOKENS_JOUR dans .env, puis redémarrer l'API"
+    ECHECS=$((ECHECS + 1))
+  fi
+fi
+
+WEBHOOK="$(lire_env DISCORD_WEBHOOK_URL)"
+if [[ "$WEBHOOK" == https://discord.com/api/webhooks/* ]]; then
+  echo "OK     webhook Discord renseigné (alerte de test à faire depuis Grafana)"
+else
+  echo "ÉCHEC  DISCORD_WEBHOOK_URL absent ou invalide dans .env"
+  ECHECS=$((ECHECS + 1))
+fi
 
 echo "-- Matériel, pour la décision VLM"
 grep -qw avx /proc/cpuinfo && echo "INFO   le CPU a les instructions AVX" || echo "INFO   le CPU n'a pas les instructions AVX"

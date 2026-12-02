@@ -32,6 +32,8 @@ Les photos envoyées à la reconnaissance d'aliments sont traitées en mémoire 
 
 **Copies hors de la base.** Deux copies de données personnelles existent hors des tables : les sauvegardes quotidiennes de la base (7 jours, puis suppression automatique) et les journaux techniques du serveur, qui contiennent les adresses IP (6 mois au plus). Elles sont inscrites au registre et dans `procedure_tri.md`.
 
+**Métriques du monitorage, hors champ du registre.** Prometheus conserve 15 jours des métriques sur le fonctionnement de l'application et des modèles (`docs/monitoring.md`). Ce sont des compteurs agrégés, dont les étiquettes n'ont que des valeurs fixes (route, statut, intention, résultat) : aucune adresse IP, aucun email, aucun identifiant, aucun texte de question. Elles ne permettent de retrouver ni une requête ni une personne, et ne sont donc pas un traitement de données personnelles. Un contrôle de `deploy/verif_ouverture.sh` vérifie avant l'ouverture qu'aucune étiquette ne contient d'adresse email ou IP. Les alertes envoyées sur Discord ne contiennent pas non plus de donnée personnelle.
+
 **Base légale.** Le modèle simplifié de la CNIL n'a pas de rubrique dédiée. Elle est indiquée dans la fiche ref-001, ligne « Sous-finalité 3 » : exécution d'un contrat (article 6.1.b du RGPD) pour la gestion du compte, complétée par le consentement explicite (article 9.2.a), voir ci-dessous.
 
 **Consentement explicite à l'inscription.** Alimendo ne demande aucune donnée de santé. Mais la CJUE (1er août 2022, C-184/20) retient qu'une donnée peut révéler indirectement une information de santé : un compte sur un service consacré à l'endométriose en fait partie. L'article 9.2.a du RGPD exige alors un consentement explicite. Mise en œuvre :
