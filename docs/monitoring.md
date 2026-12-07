@@ -278,8 +278,14 @@ dashboard, l'exporter en JSON et remplacer le fichier du dépôt.
 
 ```bash
 # Prérequis : .env rempli (dont DISCORD_WEBHOOK_URL pour recevoir les alertes)
-docker compose --profile app --profile monitoring up -d --build
+docker compose --profile app --profile ai --profile monitoring up -d --build
 ```
+
+Pour ne pas répéter les profils, ajouter `COMPOSE_PROFILES=app,ai,monitoring` au `.env`.
+Sans cette variable, `docker compose ps grafana` ou `docker compose logs grafana` lancés
+sans `--profile monitoring` ne voient pas le service et répondent « not running », quel que
+soit son état réel. Pour voir un conteneur arrêté :
+`docker ps -a --filter name=grafana`.
 
 | Service | Adresse |
 |---|---|
@@ -297,6 +303,15 @@ Vérifications :
 
 Sans le profil `ai`, Ollama ne tourne pas : la dépendance `ollama` passe à 0 et l'alerte
 « Dépendance indisponible » se déclenche au bout de 2 minutes. C'est attendu.
+
+**Si Grafana s'arrête au démarrage** (`Exited (1)`) : une erreur de provisionnement l'empêche
+de démarrer. La cause est dans `docker logs alimendo-grafana-1`, sur une ligne
+`level=error` qui contient `provisioning`. Corriger le fichier, puis
+`docker compose up -d grafana`. Exemple rencontré au premier lancement (07/12/2026) :
+Grafana 13 refuse une règle d'alerte qui porte l'annotation `__dashboardUid__` sans
+`__panelId__` (« both annotations __dashboardUid__ and __panelId__ must be specified »).
+Chaque règle de `alertes.yml` désigne donc le panneau qui affiche sa métrique, et le lien
+« Dashboard » de la notification Discord ouvre ce panneau.
 
 ### 8.4 Sur le serveur
 
@@ -337,7 +352,7 @@ dans les étiquettes, le budget de tokens exposé et le webhook Discord renseign
 ### 9.3 Réagir à une alerte
 
 Chaque notification Discord donne la gravité, le nom de l'alerte, la valeur mesurée, le seuil
-et un lien vers le dashboard. La colonne « Action » des parties 3.2 et 4.3 dit quoi vérifier.
+et un lien vers le panneau du dashboard qui affiche la métrique. La colonne « Action » des parties 3.2 et 4.3 dit quoi vérifier.
 
 **Déclencher une alerte de test** : arrêter un service suivi, par exemple
 `docker compose stop chromadb`. Au bout de 2 minutes, l'alerte « Dépendance indisponible »
