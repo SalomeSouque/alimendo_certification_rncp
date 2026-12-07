@@ -278,8 +278,14 @@ dashboard, l'exporter en JSON et remplacer le fichier du dépôt.
 
 ```bash
 # Prérequis : .env rempli (dont DISCORD_WEBHOOK_URL pour recevoir les alertes)
-docker compose --profile app --profile monitoring up -d --build
+docker compose --profile app --profile ai --profile monitoring up -d --build
 ```
+
+Pour ne pas répéter les profils, ajouter `COMPOSE_PROFILES=app,ai,monitoring` au `.env`.
+Sans cette variable, `docker compose ps grafana` ou `docker compose logs grafana` lancés
+sans `--profile monitoring` ne voient pas le service et répondent « not running », quel que
+soit son état réel. Pour voir un conteneur arrêté :
+`docker ps -a --filter name=grafana`.
 
 | Service | Adresse |
 |---|---|
@@ -297,6 +303,15 @@ Vérifications :
 
 Sans le profil `ai`, Ollama ne tourne pas : la dépendance `ollama` passe à 0 et l'alerte
 « Dépendance indisponible » se déclenche au bout de 2 minutes. C'est attendu.
+
+**Si Grafana s'arrête au démarrage** (`Exited (1)`) : une erreur de provisionnement l'empêche
+de démarrer. La cause est dans `docker logs alimendo-grafana-1`, sur une ligne
+`level=error` qui contient `provisioning`. Corriger le fichier, puis
+`docker compose up -d grafana`. Exemple rencontré au premier lancement (07/12/2026) :
+Grafana 13 refuse une règle d'alerte qui porte l'annotation `__dashboardUid__` sans
+`__panelId__` (« both annotations __dashboardUid__ and __panelId__ must be specified »).
+Chaque règle de `alertes.yml` désigne donc le panneau qui affiche sa métrique, et le lien
+« Dashboard » de la notification Discord ouvre ce panneau.
 
 ### 8.4 Sur le serveur
 
@@ -337,11 +352,16 @@ dans les étiquettes, le budget de tokens exposé et le webhook Discord renseign
 ### 9.3 Réagir à une alerte
 
 Chaque notification Discord donne la gravité, le nom de l'alerte, la valeur mesurée, le seuil
-et un lien vers le dashboard. La colonne « Action » des parties 3.2 et 4.3 dit quoi vérifier.
+et un lien vers le panneau du dashboard qui affiche la métrique. La colonne « Action » des parties 3.2 et 4.3 dit quoi vérifier.
 
 **Déclencher une alerte de test** : arrêter un service suivi, par exemple
-`docker compose stop chromadb`. Au bout de 2 minutes, l'alerte « Dépendance indisponible »
-part sur Discord. Relancer le service : un message « RÉSOLU » suit.
+`docker compose stop chromadb`, avec un trafic de fond sur `/health` et la recherche pour
+alimenter le dashboard. Délais mesurés en local le 07/12/2026 : le panneau « Dépendances »
+passe à « Indisponible » en 1 min environ (collecte toutes les 30 s), et l'alerte arrive sur
+Discord environ 3 min après l'arrêt (évaluation toutes les minutes, 2 min de panne exigées,
+30 s de regroupement). Relancer le service (`docker compose start chromadb`) : le message
+« RÉSOLU » arrive environ 4 min plus tard, car les notifications qui suivent la première
+sont regroupées par tranches de 5 min (`group_interval`).
 
 ## 10. Données personnelles
 
@@ -365,6 +385,13 @@ part sur Discord. Relancer le service : un message « RÉSOLU » suit.
   pendant plusieurs minutes. Les métriques des modèles, elles, sont créées à 0 au démarrage
   de l'API : leur premier événement est compté.
 
+- **Précision des temps de réponse.** Le p95 est calculé à partir de tranches
+  (`TRANCHES_DUREE_HTTP` : 0,1 s, 0,25 s, 0,5 s, 1 s…), avec une interpolation à l'intérieur
+  de la tranche. Une valeur de « 95 ms », mesurée le 07/12/2026 sur `/health` et sur la
+  recherche, veut donc dire « moins de 100 ms », pas 95 ms exactement. C'est suffisant pour
+  comparer aux seuils (0,5 s et 2,5 s). Pour une mesure fine avant / après (incident E5), on
+  utilise une mesure directe des requêtes en plus de Grafana.
+
 - **Faible trafic.** Avec quelques utilisatrices, un p95 calculé sur 5 minutes repose sur
   très peu de requêtes : une seule requête lente suffit à le faire monter. Les seuils
   restent pertinents, mais une alerte isolée doit être lue avec le nombre de requêtes de la
@@ -375,8 +402,13 @@ part sur Discord. Relancer le service : un message « RÉSOLU » suit.
   projet exclut.
 - **Coût approché par les tokens.** L'alerte de coût additionne les tokens d'entrée et de
   sortie, alors qu'un token de sortie coûte quatre fois plus cher. Le budget journalier
-  suppose un ratio moyen d'environ 2 500 tokens d'entrée pour 300 de sortie par question,
-  à vérifier dans les logs (`tokens_entree`, `tokens_sortie`). Si les réponses
-  s'allongeaient nettement, le coût réel monterait plus vite que l'alerte.
+  dépend donc du ratio entre les deux. Estimé d'abord à 2 500 tokens d'entrée pour 300 de
+  sortie par question, il a été mesuré le 07/12/2026 dans les logs (`tokens_entree`,
+  `tokens_sortie`) : 2 155 en entrée et 600 à 690 en sortie (moyenne d'environ 630). La
+  part de sortie double, ce qui fait monter le prix moyen du token d'environ 0,17 € à
+  0,22 € par million. Pour un plafond de 10 € par mois, le budget passe de 1 900 000 à
+  **1 540 000 tokens par jour**, soit environ 550 questions par jour. Avec l'ancienne valeur,
+  l'alerte critique (80 %) ne se serait déclenchée qu'une fois le budget réel presque
+  entièrement consommé. Si les réponses s'allongent encore, refaire la mesure.
 - **Matériel du serveur.** Les seuils de la photo dépendent du temps d'inférence du VLM sur
   le serveur, pas encore mesuré. Ils seront revus après la mesure.
