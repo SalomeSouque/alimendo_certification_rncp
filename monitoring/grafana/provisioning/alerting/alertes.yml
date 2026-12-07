@@ -90,6 +90,7 @@ groups:
       summary: L'API ne répond plus à Prometheus.
       description: 'Prometheus ne parvient pas à collecter /metrics depuis 1 min : plus aucune fonction ne marche.'
       __dashboardUid__: alimendo-application
+      __panelId__: "2"
     isPaused: false
   - uid: dependance-indisponible
     title: Dépendance indisponible
@@ -134,6 +135,7 @@ groups:
       summary: 'Une dépendance ne répond plus : {{ index .Labels "dependance" }}.'
       description: 'Indisponible depuis 2 min. Base : recherche et score coupés. Index vectoriel : chatbot coupé. Ollama : photo coupée.'
       __dashboardUid__: alimendo-application
+      __panelId__: "3"
     isPaused: false
   - uid: latence-donnees-warning
     title: Recherche et score lents (warning)
@@ -178,6 +180,7 @@ groups:
       summary: Temps de réponse p95 de la recherche et du score au-dessus de 2.5 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 5 s.'
       __dashboardUid__: alimendo-application
+      __panelId__: "5"
     isPaused: false
   - uid: latence-donnees-critique
     title: Recherche et score lents (critique)
@@ -222,6 +225,7 @@ groups:
       summary: Temps de réponse p95 de la recherche et du score au-dessus de 5 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 5 s.'
       __dashboardUid__: alimendo-application
+      __panelId__: "5"
     isPaused: false
   - uid: latence-chatbot-warning
     title: Chatbot lent (warning)
@@ -266,6 +270,7 @@ groups:
       summary: Temps de réponse p95 du chatbot au-dessus de 15 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 30 s.'
       __dashboardUid__: alimendo-application
+      __panelId__: "6"
     isPaused: false
   - uid: latence-chatbot-critique
     title: Chatbot lent (critique)
@@ -310,6 +315,7 @@ groups:
       summary: Temps de réponse p95 du chatbot au-dessus de 30 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Critère de la user story : moins de 30 s.'
       __dashboardUid__: alimendo-application
+      __panelId__: "6"
     isPaused: false
   - uid: latence-photo-warning
     title: Photo lente (warning)
@@ -354,6 +360,7 @@ groups:
       summary: Temps de réponse p95 de la photo au-dessus de 30 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Au-delà du délai d''attente d''Ollama, la photo échoue : voir l''alerte « VLM indisponible ».'
       __dashboardUid__: alimendo-application
+      __panelId__: "7"
     isPaused: false
   - uid: latence-sonde-warning
     title: Sonde /health lente (warning)
@@ -398,6 +405,7 @@ groups:
       summary: Temps de réponse p95 de la sonde /health au-dessus de 0.5 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. La sonde ne fait aucun calcul : toute l''API est ralentie.'
       __dashboardUid__: alimendo-application
+      __panelId__: "8"
     isPaused: false
   - uid: latence-sonde-critique
     title: Sonde /health lente (critique)
@@ -442,6 +450,7 @@ groups:
       summary: Temps de réponse p95 de la sonde /health au-dessus de 2 s.
       description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. La sonde ne fait aucun calcul : toute l''API est ralentie.'
       __dashboardUid__: alimendo-application
+      __panelId__: "8"
     isPaused: false
   - uid: erreurs-5xx-warning
     title: Erreurs serveur (warning)
@@ -486,6 +495,7 @@ groups:
       summary: Plus de 5 % de réponses 5xx sur 5 min.
       description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}.'
       __dashboardUid__: alimendo-application
+      __panelId__: "11"
     isPaused: false
   - uid: erreurs-5xx-critique
     title: Erreurs serveur (critique)
@@ -530,6 +540,7 @@ groups:
       summary: Plus de 10 % de réponses 5xx sur 5 min.
       description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}.'
       __dashboardUid__: alimendo-application
+      __panelId__: "11"
     isPaused: false
   - uid: cout-mistral-warning
     title: Budget Mistral (warning)
@@ -574,6 +585,7 @@ groups:
       summary: Plus de 50 % du budget journalier de tokens consommés sur 24 h.
       description: 'Consommation : {{ humanizePercentage (index .Values "B").Value }} du budget. Au plafond, la console Mistral coupe le chatbot.'
       __dashboardUid__: alimendo-application
+      __panelId__: "13"
     isPaused: false
   - uid: cout-mistral-critique
     title: Budget Mistral (critique)
@@ -618,6 +630,7 @@ groups:
       summary: Plus de 80 % du budget journalier de tokens consommés sur 24 h.
       description: 'Consommation : {{ humanizePercentage (index .Values "B").Value }} du budget. Au plafond, la console Mistral coupe le chatbot.'
       __dashboardUid__: alimendo-application
+      __panelId__: "13"
     isPaused: false
 - orgId: 1
   name: modeles
@@ -667,6 +680,7 @@ groups:
       summary: 'Le chatbot route les questions par mots-clés : le modèle n''est pas chargé.'
       description: Vérifier le fichier du modèle et /health/detail.
       __dashboardUid__: alimendo-modeles
+      __panelId__: "3"
     isPaused: false
   - uid: classifieur-confiance-basse
     title: Confiance du classifieur en baisse
@@ -711,6 +725,7 @@ groups:
       summary: Plus de 50 % des prédictions du modèle ont une confiance inférieure à 0,3 sur 7 jours.
       description: 'Part mesurée : {{ humanizePercentage (index .Values "B").Value }} (référence du jeu de test : 30 %). Revue à faire : candidat au réentraînement.'
       __dashboardUid__: alimendo-modeles
+      __panelId__: "5"
     isPaused: false
   - uid: rag-repli
     title: Replis du RAG fréquents
@@ -755,6 +770,7 @@ groups:
       summary: Plus de la moitié des réponses du RAG sont des replis sur 24 h.
       description: 'Part mesurée : {{ humanizePercentage (index .Values "B").Value }}. Vérifier l''index et le corpus.'
       __dashboardUid__: alimendo-modeles
+      __panelId__: "7"
     isPaused: false
   - uid: mistral-echecs-warning
     title: Échecs Mistral (warning)
@@ -799,6 +815,7 @@ groups:
       summary: Plus de 10 % des appels à Mistral en échec sur 15 min.
       description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Vérifier le statut de Mistral, la clé et le plafond de dépense.'
       __dashboardUid__: alimendo-modeles
+      __panelId__: "8"
     isPaused: false
   - uid: mistral-echecs-critique
     title: Échecs Mistral (critique)
@@ -843,6 +860,7 @@ groups:
       summary: Plus de 25 % des appels à Mistral en échec sur 15 min.
       description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Vérifier le statut de Mistral, la clé et le plafond de dépense.'
       __dashboardUid__: alimendo-modeles
+      __panelId__: "8"
     isPaused: false
   - uid: vlm-indisponible-warning
     title: VLM indisponible (warning)
@@ -887,6 +905,7 @@ groups:
       summary: Plus de 10 % des analyses de photo sans réponse d'Ollama sur 15 min.
       description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Ollama arrêté, saturé ou trop lent pour son délai d''attente.'
       __dashboardUid__: alimendo-modeles
+      __panelId__: "12"
     isPaused: false
   - uid: vlm-indisponible-critique
     title: VLM indisponible (critique)
@@ -931,4 +950,5 @@ groups:
       summary: Plus de 20 % des analyses de photo sans réponse d'Ollama sur 15 min.
       description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Ollama arrêté, saturé ou trop lent pour son délai d''attente.'
       __dashboardUid__: alimendo-modeles
+      __panelId__: "12"
     isPaused: false
