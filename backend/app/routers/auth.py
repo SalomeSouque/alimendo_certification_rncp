@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.limite_debit import limiter_connexion, limiter_inscription
 from app.core.security import CurrentUser, get_current_user
 from app.db.session import get_session
 from app.schemas.auth import (
@@ -28,7 +29,11 @@ router = APIRouter(prefix="/auth", tags=["authentification"])
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Créer un compte",
-    responses={409: {"description": "Un compte existe déjà avec cet email."}},
+    dependencies=[Depends(limiter_inscription)],
+    responses={
+        409: {"description": "Un compte existe déjà avec cet email."},
+        429: {"description": "Trop d'inscriptions depuis cette adresse, ou au total."},
+    },
 )
 async def register(
     payload: RegisterRequest,
@@ -44,7 +49,11 @@ async def register(
     "/login",
     response_model=TokenResponse,
     summary="Se connecter",
-    responses={401: {"description": "Email ou mot de passe incorrect."}},
+    dependencies=[Depends(limiter_connexion)],
+    responses={
+        401: {"description": "Email ou mot de passe incorrect."},
+        429: {"description": "Trop de tentatives de connexion depuis cette adresse."},
+    },
 )
 async def login(
     payload: LoginRequest,
