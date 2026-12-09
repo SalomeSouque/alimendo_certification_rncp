@@ -122,6 +122,20 @@ describe('Chatbot (POST /ai/chat)', () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ question: 'Une question' });
   });
 
+  it('429 (account limit reached): shows the API message in the error bubble', async () => {
+    mockFetch(
+      jsonResponse(429, {
+        detail: 'Vous avez atteint la limite de 150 questions sur 24 heures. Réessayez dans environ 3 heures.',
+      }),
+    );
+    const user = userEvent.setup();
+    renderChat();
+
+    await ask(user, 'Une question');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('limite de 150 questions sur 24 heures');
+  });
+
   it('401 (expired session): redirected to the login page', async () => {
     localStorage.setItem('alimendo_token', 'expired-soon');
     mockFetch(

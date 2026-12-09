@@ -53,6 +53,19 @@ describe('Login page (POST /auth/login)', () => {
     expect(getToken()).toBeNull();
   });
 
+  it('429 (too many attempts): shows the API message with the waiting time', async () => {
+    mockFetch(jsonResponse(429, { detail: 'Trop de demandes en peu de temps. Réessayez dans 40 secondes.' }));
+    const user = userEvent.setup();
+    renderAuth('/connexion');
+
+    await user.type(screen.getByLabelText('Email'), 'lea@example.com');
+    await user.type(screen.getByLabelText('Mot de passe'), 'motdepasse');
+    await user.click(screen.getByRole('button', { name: 'Se connecter' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Réessayez dans 40 secondes.');
+    expect(getToken()).toBeNull();
+  });
+
   it('server error: shows a "service unavailable" message', async () => {
     mockFetch(jsonResponse(500));
     const user = userEvent.setup();
