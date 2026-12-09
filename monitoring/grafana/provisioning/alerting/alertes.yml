@@ -452,6 +452,56 @@ groups:
       __dashboardUid__: alimendo-application
       __panelId__: "8"
     isPaused: false
+  # Ajoutée après l'incident #56 : la sonde /health ne voit pas une boucle
+  # d'événements figée (l'histogramme ne compte pas l'attente dans la file).
+  # Prometheus mesure lui-même, de l'extérieur, la durée de chaque collecte de
+  # /metrics : cette durée compte l'attente. Max sur 2 min et « for: 2m » : une
+  # collecte lente isolée ne déclenche rien, un blocage qui dure, si.
+  - uid: api-figee
+    title: API figée
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: max_over_time(scrape_duration_seconds{job="api"}[2m])
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severite: warning
+    annotations:
+      summary: La collecte des métriques de l'API prend plus de 0.5 s.
+      description: 'Durée maximale sur 2 min : {{ humanize (index .Values "B").Value }} s (quelques millisecondes en temps normal). Une tâche bloque la boucle d''événements : toutes les requêtes attendent, même si la sonde /health paraît rapide.'
+      __dashboardUid__: alimendo-application
+      __panelId__: "8"
+    isPaused: false
   - uid: erreurs-5xx-warning
     title: Erreurs serveur (warning)
     condition: C

@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.limite_debit import limiter_chat, limiter_photo
 from app.core.security import CurrentUser, get_current_user, require_acces_ia
 from app.db.session import get_session
 from app.schemas.chat import ChatRequest, ChatResponse, VisionResponse
@@ -30,6 +31,7 @@ router = APIRouter(
     responses={
         401: {"description": "Jeton absent, invalide ou expiré."},
         403: {"description": "Accès IA pas encore validé par une admin."},
+        429: {"description": "Limite de demandes du compte atteinte (par minute ou sur 24 h)."},
         503: {"description": "Service IA (index, embeddings, Mistral ou Ollama) indisponible."},
     },
 )
@@ -41,7 +43,12 @@ TAILLE_MAX_IMAGE = 5 * 1024 * 1024
 TYPES_IMAGE_AUTORISES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
 
-@router.post("/chat", response_model=ChatResponse, summary="Poser une question au chatbot")
+@router.post(
+    "/chat",
+    response_model=ChatResponse,
+    summary="Poser une question au chatbot",
+    dependencies=[Depends(limiter_chat)],
+)
 async def chat(payload: ChatRequest) -> ChatResponse:
     """Répond à une question à partir du corpus documentaire.
 
@@ -73,6 +80,7 @@ async def chat(payload: ChatRequest) -> ChatResponse:
     "/vision",
     response_model=VisionResponse,
     summary="Identifier un aliment sur une photo",
+    dependencies=[Depends(limiter_photo)],
     responses={
         413: {"description": "Image de plus de 5 Mo."},
         415: {"description": "Format non supporté (JPEG, PNG ou WebP attendu)."},

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import HTTPException, status
@@ -41,10 +42,14 @@ async def inscrire(
             detail="Un compte existe déjà avec cet email.",
         )
 
+    # bcrypt prend environ 200 ms et ne contient aucun await : appelé ici
+    # directement, il figerait toute l'API pendant ce temps (incident #56).
+    # to_thread le confie à un fil à part ; bcrypt relâche le GIL pendant le calcul.
+    password_hash = await asyncio.to_thread(hash_password, password)
     utilisateur = await user_repository.creer(
         session,
         email=email_normalise,
-        password_hash=hash_password(password),
+        password_hash=password_hash,
     )
     await session.commit()
 
@@ -64,7 +69,11 @@ async def authentifier(
     """
     utilisateur = await user_repository.get_by_email(session, email)
 
-    if utilisateur is None or not verify_password(password, utilisateur.password):
+    # Même raison qu'à l'inscription : la vérification bcrypt sort de la boucle (#56).
+    mot_de_passe_valide = utilisateur is not None and await asyncio.to_thread(
+        verify_password, password, utilisateur.password
+    )
+    if not mot_de_passe_valide:
         # Ni l'email saisi, ni le mot de passe, ni le hash : l'email est une
         # donnée personnelle et finirait dans les logs JSON (Loki).
         logger.warning("échec d'authentification")

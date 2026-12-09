@@ -25,6 +25,7 @@ os.environ.setdefault("BCRYPT_ROUNDS", "4")
 
 from fastapi.testclient import TestClient
 
+from app.core import limite_debit
 from app.core.security import create_access_token
 from app.db.session import get_session
 from app.domain.score.referential_v1 import COEFS, LandmarkParameter
@@ -54,6 +55,18 @@ def patch_landmarks(monkeypatch, synthetic_landmarks):
 
 
 # Fixtures des tests d'API
+
+
+@pytest.fixture(autouse=True)
+def limites_de_debit_a_zero() -> None:
+    """Chaque test part de compteurs vides.
+
+    Les limites de débit gardent leurs compteurs en mémoire pour toute la durée
+    du processus : sans remise à zéro, les requêtes d'un test compteraient dans
+    le suivant (par exemple, la 6e photo de la suite recevrait un 429).
+    """
+    for limite in limite_debit.TOUTES_LES_LIMITES:
+        limite.vider()
 
 
 @pytest.fixture

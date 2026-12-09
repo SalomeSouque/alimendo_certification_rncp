@@ -135,6 +135,24 @@ curl -s -o /dev/null -w '%{http_code}\n' -F "image=@/tmp/gros.bin" https://DOMAI
 rm /tmp/gros.bin
 ```
 
+Test de la vraie IP du client, dont dépend la limite de débit par IP (incident #56). Onze
+connexions ratées, chacune avec une fausse IP différente dans `X-Forwarded-For` :
+
+```bash
+for i in $(seq 1 11); do
+  curl -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 203.0.113.$i" \
+    -H 'Content-Type: application/json' \
+    -d '{"email":"test-ip@example.com","password":"mauvais-mot-de-passe"}' \
+    https://DOMAINE/api/auth/login
+done; echo
+```
+
+Attendu : dix `401`, puis `429`. Traefik remplace l'en-tête par la vraie IP, et les onze
+essais comptent pour la même adresse. Si les onze réponses sont des `401`, l'API croit
+l'adresse envoyée par le client, et la limite par IP se contourne : voir avec la personne
+qui gère Traefik (réglage `forwardedHeaders` de l'entrypoint). Ton IP reste bloquée une
+minute sur la connexion après ce test.
+
 Premier déploiement réalisé le À COMPLÉTER.
 
 ## 5. Mise à jour

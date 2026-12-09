@@ -82,6 +82,19 @@ describe('Fresh food photo (POST /ai/vision)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Image trop volumineuse (5 Mo maximum).');
   });
 
+  it('429 (account limit reached): API message shown, text search still offered', async () => {
+    mockFetch(
+      jsonResponse(429, {
+        detail: 'Vous avez atteint la limite de 40 photos sur 24 heures. En attendant, la recherche par nom reste disponible. Réessayez dans environ 5 heures.',
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await user.upload(fileInput(), photo());
+    expect(await screen.findByRole('alert')).toHaveTextContent('limite de 40 photos sur 24 heures');
+    expect(screen.getByRole('link', { name: 'Rechercher par nom' })).toHaveAttribute('href', '/recherche');
+  });
+
   it('wrong format or too large: refused before any upload', async () => {
     const fetchMock = mockFetch();
     renderPage();
