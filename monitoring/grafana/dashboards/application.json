@@ -435,8 +435,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Sonde /health",
-      "description": "La sonde ne fait aucun calcul : si elle ralentit, toute l'API est ralentie. Seuils : warning 0,5 s, critique 2 s.",
+      "title": "Sonde /health et collecte des métriques",
+      "description": "p95 : temps de traitement de /health, qui ne fait aucun calcul. Seuils : warning 0,5 s, critique 2 s. Collecte : durée maximale sur 2 min d'une collecte de /metrics, mesurée par Prometheus lui-même. Elle compte l'attente quand la boucle d'événements est figée, ce que le p95 ne voit pas (incident #56). Seuil de l'alerte « API figée » : 0,5 s.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -500,7 +500,16 @@
             "uid": "prometheus"
           },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~\"/health\"}[5m])))",
-          "legendFormat": "p95"
+          "legendFormat": "p95 /health (traitement)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max_over_time(scrape_duration_seconds{job=\"api\"}[2m])",
+          "legendFormat": "Collecte /metrics vue par Prometheus (max 2 min)"
         }
       ],
       "id": 8,

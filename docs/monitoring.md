@@ -62,6 +62,7 @@ versionnés (provisionnement Grafana), et non créés à la main dans l'interfac
 | Requêtes par route et par statut | `http_requests_total{handler, method, status}` | `prometheus-fastapi-instrumentator` |
 | Temps de réponse par route | `http_request_duration_seconds{handler, method}` (histogramme) | `prometheus-fastapi-instrumentator` |
 | API joignable | `up{job="api"}` | Prometheus lui-même |
+| Durée d'une collecte de `/metrics` | `scrape_duration_seconds{job="api"}` | Prometheus lui-même, mesurée de l'extérieur de l'API |
 | État de chaque dépendance | `alimendo_dependance_disponible{dependance}` (1 ou 0) | Mêmes vérifications que `/health/detail` |
 | Tokens Mistral consommés | `alimendo_llm_tokens_total{type}` | Défini en partie 4, utilisé ici pour le coût |
 | Budget journalier de tokens | `alimendo_llm_budget_tokens_jour` | Variable `MISTRAL_BUDGET_TOKENS_JOUR`, exposée par l'API |
@@ -85,6 +86,7 @@ fixé à la moitié environ, pour prévenir avant.
 | Latence p95 du chatbot (`/ai/chat`), sur 5 min | > 15 s | > 30 s | US « Poser une question au chatbot » : réponse en moins de 30 s |
 | Latence p95 de la photo (`/ai/vision`), sur 5 min | > 30 s | voir la ligne « échecs du VLM » (partie 4) | US « Analyser un aliment » : moins d'une minute. Au-delà du délai d'attente d'Ollama, la requête échoue au lieu d'être lente |
 | Latence p95 de la sonde `/health`, sur 5 min | > 0,5 s | > 2 s | La sonde ne fait aucun calcul : si elle ralentit, c'est toute l'API qui est ralentie |
+| Durée maximale d'une collecte de `/metrics`, sur 2 min (« API figée ») | > 0,5 s pendant 2 min | — | Quelques millisecondes en temps normal. Voit une boucle d'événements figée, que le p95 de `/health` ne voit pas (incident #56, partie 11) |
 | Taux de réponses 5xx, toutes routes, sur 5 min | > 5 % | > 10 % | Seuils d'usage pour un service web |
 | API joignable | — | `up == 0` pendant 1 min | Plus rien ne fonctionne |
 | Dépendance indisponible (base, index, Ollama) | — | `== 0` pendant 2 min | Une fonction entière est coupée (recherche, chatbot ou photo) |
@@ -258,7 +260,7 @@ par le jury.
 | `monitoring/grafana/provisioning/dashboards/alimendo.yml` | Chargement des dashboards depuis les fichiers JSON |
 | `monitoring/grafana/dashboards/application.json` | Dashboard « Alimendo · Application » (C20) |
 | `monitoring/grafana/dashboards/modeles.json` | Dashboard « Alimendo · Modèles » (C11) |
-| `monitoring/grafana/provisioning/alerting/alertes.yml` | Point de contact Discord, politique de notification, 20 règles d'alerte |
+| `monitoring/grafana/provisioning/alerting/alertes.yml` | Point de contact Discord, politique de notification, 21 règles d'alerte |
 
 Tout est provisionné au démarrage de Grafana : rien ne se configure à la main dans
 l'interface. Une modification faite dans l'interface n'est pas conservée. Pour changer un
@@ -297,7 +299,7 @@ Vérifications :
 
 1. Prometheus › *Status* › *Targets* : la cible `api` est `UP`.
 2. Grafana › *Dashboards* › dossier *Alimendo* : les deux dashboards s'affichent.
-3. Grafana › *Alerting* › *Alert rules* : 20 règles dans les groupes `application` et
+3. Grafana › *Alerting* › *Alert rules* : 21 règles dans les groupes `application` et
    `modeles`.
 4. Alerte de test : voir la partie 9.3.
 
@@ -338,7 +340,9 @@ dans les étiquettes, le budget de tokens exposé et le webhook Discord renseign
   « Indisponible ».
 - **Temps de réponse** : le p95 de chaque parcours, avec ses lignes de seuil. À lire avec
   le panneau « Requêtes par minute » : avec peu de requêtes, un seul appel lent fait monter
-  le p95.
+  le p95. Le panneau « Sonde /health et collecte des métriques » montre aussi la durée des
+  collectes de `/metrics` vue par Prometheus : si elle monte alors que le p95 de `/health`
+  reste plat, la boucle d'événements est figée (partie 11).
 - **Trafic et erreurs** : requêtes par route, taux de réponses 5xx.
 - **Coût** : tokens des dernières 24 h et budget journalier.
 
@@ -378,6 +382,17 @@ sont regroupées par tranches de 5 min (`group_interval`).
   contient d'adresse email ou IP.
 
 ## 11. Limites connues
+
+- **Le p95 de `/health` ne voit pas une boucle d'événements figée** (constaté sur l'incident
+  #56). Le chronomètre de l'instrumentation démarre quand l'API commence à traiter une
+  requête : le temps passé à attendre dans la file, pendant qu'un calcul bloque la boucle,
+  n'est pas compté. Et `/health` n'a aucun `await` : une fois commencée, elle finit en 1 ms.
+  Pendant l'incident, le script de mesure voyait `/health` à près de 3 s, le panneau restait
+  sous 0,1 s. Seules les routes qui attendent une dépendance (la recherche attend
+  PostgreSQL) rendaient le blocage visible. Depuis, l'alerte « API figée » s'appuie sur la
+  durée des collectes de `/metrics`, mesurée par Prometheus lui-même, qui compte cette
+  attente. Elle ne voit un blocage qu'au moment d'une collecte (toutes les 30 s) : d'où le
+  maximum sur 2 minutes.
 
 - **Premier événement d'une série.** Une métrique HTTP n'existe qu'après la première requête
   sur sa route, et `rate()` ne compte pas cet événement. En trafic continu, l'effet est
