@@ -9,6 +9,8 @@
 # l'API reste routée sous /api.
 #
 # Le compte de test créé pour vérifier le 403 est supprimé à la fin.
+# Le dernier test bloque la connexion depuis l'IP du serveur pendant une minute :
+# attendre une minute avant de relancer le script.
 # Sortie : une ligne OK / ÉCHEC par point, code de retour 1 si un point échoue.
 
 set -uo pipefail
@@ -148,8 +150,42 @@ else
   ECHECS=$((ECHECS + 1))
 fi
 
-echo "-- Matériel, pour la décision VLM"
+echo "-- VLM (docs/services/vlm.md)"
+VLM_ID="$("${DC[@]}" --profile ai ps -q vlm 2>/dev/null)"
+VLM_ETAT="$(docker inspect -f '{{.State.Health.Status}}' "$VLM_ID" 2>/dev/null || echo absent)"
+if [[ "$VLM_ETAT" == "healthy" ]]; then
+  echo "OK     service vlm sain (modèle chargé)"
+else
+  echo "ÉCHEC  service vlm : état '$VLM_ETAT' (logs : ${DC[*]} --profile ai logs vlm)"
+  ECHECS=$((ECHECS + 1))
+fi
 grep -qw avx /proc/cpuinfo && echo "INFO   le CPU a les instructions AVX" || echo "INFO   le CPU n'a pas les instructions AVX"
+
+# En dernier : après ce test, l'IP du serveur ne peut plus se connecter pendant une minute.
+echo "-- Limite de débit et vraie IP du client (incident #56, lot 25)"
+# Onze connexions ratées, chacune avec une fausse IP différente dans X-Forwarded-For.
+# Attendu : dix 401 puis un 429. Traefik remplace l'en-tête par la vraie IP, donc les
+# onze essais comptent pour la même adresse (limite : 10 connexions par minute et par IP).
+# Onze 401 : l'API croit l'IP envoyée par le client, la limite par IP se contourne.
+CODES=()
+for i in $(seq 1 11); do
+  CODES+=("$(code -X POST "$API/auth/login" -H "X-Forwarded-For: 203.0.113.$i" \
+    -H 'Content-Type: application/json' \
+    -d '{"email":"verif-limite@example.com","password":"mauvais-mot-de-passe"}')")
+done
+echo "       codes obtenus : ${CODES[*]}"
+if [[ "${CODES[0]}" == "429" ]]; then
+  echo "ÉCHEC  IP déjà bloquée par un lancement récent : relancer le script dans une minute"
+  ECHECS=$((ECHECS + 1))
+elif [[ "${CODES[*]:0:10}" == "401 401 401 401 401 401 401 401 401 401" && "${CODES[10]}" == "429" ]]; then
+  echo "OK     10 connexions ratées acceptées puis 429, fausses IP sans effet"
+elif [[ "${CODES[10]}" == "401" ]]; then
+  echo "ÉCHEC  aucun 429 : fausses IP prises en compte, voir le réglage forwardedHeaders de Traefik avec la personne qui gère le proxy"
+  ECHECS=$((ECHECS + 1))
+else
+  echo "ÉCHEC  réponses inattendues (API arrêtée ou erreur) : docker compose logs api"
+  ECHECS=$((ECHECS + 1))
+fi
 
 echo "== $ECHECS point(s) en échec"
 [[ "$ECHECS" -eq 0 ]]

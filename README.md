@@ -217,7 +217,8 @@ l'hébergeur, qui gère le HTTPS. Elle utilise ses propres fichiers :
 |---|---|
 | `docker-compose.prod.yml` | Stack de production : réseau privé pour les bases, routage Traefik (`/api` → API, `/` → frontend), page de maintenance de repli |
 | `.env.prod.example` | Modèle du `.env` du serveur (jamais versionné) |
-| `deploy/deploy.sh <tag>` | Déploiement, mise à jour et retour arrière |
+| `deploy/deploy.sh <tag> [--sans-front]` | Déploiement, mise à jour et retour arrière ; `--sans-front` garde la page de maintenance |
+| `deploy/verif_ouverture.sh` | Checklist technique d'ouverture, à lancer sur le serveur |
 | `deploy/backup_db.sh`, `deploy/restore_db.sh` | Sauvegarde quotidienne et restauration de la base |
 | `deploy/maintenance/` | Page 503 affichée automatiquement quand l'application est arrêtée |
 

@@ -107,8 +107,12 @@ $DC up -d maintenance
 ./deploy/deploy.sh local          # avant la première publication sur GHCR : build sur le serveur
 ```
 
-`deploy.sh` démarre la base et ChromaDB, applique les migrations (`alembic upgrade head`),
-attend que l'API soit saine, puis enregistre la version déployée.
+`deploy.sh` vérifie d'abord que les deux fichiers du modèle VLM sont présents dans
+`modeles/vlm/` ([`docs/services/vlm.md`](services/vlm.md), partie 3), puis démarre la base,
+ChromaDB, le VLM (profil `ai`) et le monitorage. Il applique les migrations
+(`alembic upgrade head`), attend que l'API soit saine, affiche l'état du VLM, puis enregistre
+la version déployée. Le profil `ai` est toujours lancé : l'API sonde le VLM en permanence, et
+sans lui l'alerte « Dépendance indisponible » sonnerait sans arrêt.
 
 **3. Données.** Les scripts d'import tournent depuis un poste de développement, à travers un
 tunnel SSH vers les ports locaux du serveur : le serveur n'a besoin ni d'`uv`, ni des
@@ -161,6 +165,9 @@ essais comptent pour la même adresse. Si les onze réponses sont des `401`, l'A
 l'adresse envoyée par le client, et la limite par IP se contourne : voir avec la personne
 qui gère Traefik (réglage `forwardedHeaders` de l'entrypoint). Ton IP reste bloquée une
 minute sur la connexion après ce test.
+
+Ces vérifications sont toutes reprises par `./deploy/verif_ouverture.sh` (§ 9), qui en fait
+la checklist datée de l'ouverture. Le test des fausses IP y est placé en dernier.
 
 Premier déploiement réalisé le À COMPLÉTER.
 
@@ -253,15 +260,41 @@ $DC exec api python -c "import urllib.request;print(urllib.request.urlopen('http
 
 ## 9. Page de maintenance
 
-Avant l'ouverture publique, le domaine ne doit afficher que la page de maintenance.
-`deploy.sh` redémarre toujours l'application : après chaque déploiement de test, on l'arrête.
+La page de maintenance s'affiche dès que le frontend est arrêté : Traefik lui donne la
+priorité la plus basse, elle ne gagne que quand rien d'autre ne répond.
+
+**Déployer sans ouvrir.** L'option `--sans-front` déploie tout sauf le frontend. Le domaine
+garde la page de maintenance, mais l'API reste routée sous `/api` : on peut tout vérifier
+comme une visiteuse avant d'ouvrir.
 
 ```bash
-$DC --profile app stop api frontend          # le domaine répond 503
+./deploy/deploy.sh develop --sans-front
+./deploy/verif_ouverture.sh | tee ~/verif_ouverture_$(date +%Y%m%d).txt   # 0 échec attendu
+```
+
+`verif_ouverture.sh` bloque la connexion depuis l'IP du serveur pendant une minute (dernier
+test) : attendre une minute avant de le relancer.
+
+**Ouvrir (bascule).** Démarrer le frontend, à la version enregistrée par `deploy.sh` dans
+`.env` (`IMAGE_TAG`) :
+
+```bash
+$DC --profile app up -d frontend             # le domaine sert l'application
+curl -s -o /dev/null -w '%{http_code}\n' https://DOMAINE/   # 200
+```
+
+Les déploiements suivants se font sans l'option : `deploy.sh` redémarre alors aussi le
+frontend.
+
+**Refermer** (incident, opération lourde) :
+
+```bash
+$DC --profile app stop frontend              # le domaine répond 503 (page de maintenance)
+$DC --profile app stop api frontend          # idem, et l'API n'est plus joignable
 $DC --profile app start api frontend         # l'application reprend la main
 ```
 
-La base et ChromaDB continuent de tourner, les sauvegardes aussi.
+La base, ChromaDB, le VLM et le monitorage continuent de tourner, les sauvegardes aussi.
 
 ## 10. Secrets
 
