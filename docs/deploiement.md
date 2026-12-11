@@ -78,6 +78,12 @@ Les deux fichiers du modèle (environ 1 Go) se posent une fois dans `modeles/vlm
 premier lancement du profil `ai` ([`docs/services/vlm.md`](services/vlm.md), partie 3).
 Décision et mesures : [ADR 0002](adr/0002-vlm-llama-server-qwen35.md).
 
+En production (11/12/2026, lot 40), mesuré de bout en bout par l'API (envoi, réduction de
+l'image, modèle, rapprochement CIQUAL et score) : **19,6 s** pour la première photo après le
+déploiement (banane) et **19,7 s** pour une deuxième photo jamais vue (tomate), toutes deux
+reconnues. Le démarrage à froid ne coûte rien de plus : le modèle est chargé dès que le
+service est sain. `/health` est resté rapide pendant l'analyse (cœurs du VLM réservés).
+
 ## 4. Premier déploiement
 
 Toutes les commandes se lancent à la racine du dépôt cloné sur le serveur. Raccourci utilisé :
@@ -230,7 +236,9 @@ $DC exec db sh -c 'psql -U "$POSTGRES_USER" -d alimendo_restore_test -tc "SELECT
 $DC exec db sh -c 'dropdb -U "$POSTGRES_USER" alimendo_restore_test'
 ```
 
-Restauration testée le À COMPLÉTER : À COMPLÉTER aliments retrouvés.
+Restauration testée le 11/12/2026 (lot 40) **sur la production**, avant l'ouverture :
+dump `alimendo_20261211_170717.dump` (188 Ko), API arrêtée pendant `restore_db.sh`.
+3 184 aliments et 2 comptes avant comme après ; connexion d'un compte vérifiée ensuite.
 
 Restaurer la production (avec confirmation) : `./deploy/restore_db.sh <fichier.dump>`.
 
@@ -295,6 +303,12 @@ $DC --profile app start api frontend         # l'application reprend la main
 ```
 
 La base, ChromaDB, le VLM et le monitorage continuent de tourner, les sauvegardes aussi.
+
+**Ouverture publique : 11/12/2026 à 17:13** (lot 40), version `sha-c083b03`, après
+`verif_ouverture.sh` à 0 échec, une restauration testée et une alerte réelle reçue sur
+Discord. Parcours vérifié sur téléphone en 4G. Limite connue : le scan automatique du
+code-barre par la caméra ne fonctionne pas sur le téléphone testé ; la photo du
+code-barre fonctionne.
 
 ## 10. Secrets
 
