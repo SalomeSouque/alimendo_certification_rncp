@@ -1,0 +1,8 @@
+Décris le contenu de cette photo selon ces règles.
+- contenu : choisis exactement une valeur.
+  "aliment_unique" : un seul aliment brut, ou plusieurs exemplaires du même aliment (trois pommes, une grappe de raisin).
+  "plusieurs_aliments" : des aliments bruts différents, sans qu'un seul occupe l'essentiel de la photo.
+  "plat_prepare" : un plat cuisiné, une assiette composée, un produit transformé.
+  "aucun_aliment" : pas d'aliment visible.
+- label : si contenu vaut "aliment_unique", nom générique de l'aliment en français, au singulier, en minuscules, sans marque ni préparation (exemples : "tomate", "pomme", "brocoli", "saumon", "lentille"). Sinon, chaîne vide "".
+- confidence : ta confiance dans ta réponse, entre 0 et 1.

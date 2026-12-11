@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "contenu": {
+      "type": "string",
+      "enum": ["aliment_unique", "plusieurs_aliments", "plat_prepare", "aucun_aliment"]
+    },
+    "label": {"type": "string"},
+    "confidence": {"type": "number"}
+  },
+  "required": ["contenu", "label", "confidence"]
+}

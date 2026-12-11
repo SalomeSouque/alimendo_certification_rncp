@@ -5,7 +5,9 @@
 | `ciqual_clean.py` | Nettoyage reproductible de la table CIQUAL 2020 → jeu d'aliments prêt pour PostgreSQL |
 | `import_aliments.py` | Import du jeu CIQUAL nettoyé dans PostgreSQL, relançable sans doublon (doc : README racine, « Import des données ») |
 | `validate_mistral.py` | Tests de validation du service Mistral sur le vrai service (C8). Doc : [`docs/services/mistral.md`](../docs/services/mistral.md) |
-| `vlm_curl_test.sh` | Test d'inférence du VLM Qwen3-VL sur des photos, via l'API Ollama : réponse JSON, durées, mémoire GPU (C8). Doc : [`docs/services/ollama.md`](../docs/services/ollama.md) |
+| `vlm_curl_test.sh` | Test d'inférence du VLM sur des photos (C8) : réponse JSON, durées et tokens mesurés par le moteur. Par défaut, envoie la même requête que le backend (llama-server, prompt v7) ; `VLM_API=ollama` rejoue le benchmark du 10/12/2026. Doc : [`docs/services/vlm.md`](../docs/services/vlm.md) |
+| `vlm_reduire_photos.py` | Réduit des photos exactement comme le backend (`preparer_image`), pour mesurer le VLM à une autre taille d'image. Usage : `uv run --project backend python scripts/vlm_reduire_photos.py --help` |
+| `vlm_prompts/` | Prompts et schémas essayés pendant le benchmark (v2 à v7). `v7_final.txt` et `v7_final_schema.json` sont ceux du backend : un test vérifie qu'ils restent identiques. |
 | `mesure_concurrence.py` | Reproduction de l'incident E5 (C21) : latence de `/health` au repos puis pendant une rafale d'inscriptions ou de connexions. Local uniquement. Usage : `uv run python scripts/mesure_concurrence.py --help` |
 
 ---
