@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "contenu_image": {"type": "string", "enum": ["aliment", "non_alimentaire"]},
+    "label": {"type": "string"},
+    "confidence": {"type": "number"}
+  },
+  "required": ["contenu_image", "label", "confidence"]
+}

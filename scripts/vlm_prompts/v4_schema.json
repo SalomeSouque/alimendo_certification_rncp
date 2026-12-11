@@ -1,0 +1,7 @@
+{
+  "type": "object",
+  "properties": {
+    "aliment": {"type": "string"}
+  },
+  "required": ["aliment"]
+}

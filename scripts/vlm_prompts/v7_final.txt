@@ -1,0 +1,5 @@
+Réponds uniquement en français. Détecte sur l'image les aliments quand il y en a et remplis les champs suivants en fonction : 
+- `contenu` : Si l'image montre au moins un aliment de façon explicite choisis `aliment`. Si tu n'identifies aucun aliment comestible clair sur l'image choisis `aucun_aliment`.
+- `label` : Si l'image contient au moins un aliment, note son nom français, au singulier, et en minuscules. Si aucun aliment n'est présent, laisse une chaîne vide : "".
+- `confiance` : inscris ta confiance dans ta réponse, entre 0 et 1.
+Chaque réponse est obligatoirement en français.

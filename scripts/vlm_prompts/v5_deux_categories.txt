@@ -1,0 +1,4 @@
+Regarde la photo et remplis les champs.
+- contenu : "aliment_unique" si la photo montre au moins un aliment. "aucun_aliment" si la photo ne montre aucun aliment (par exemple un objet, un animal, une personne, un paysage).
+- label : si contenu vaut "aliment_unique", le nom en français de l'aliment principal de la photo, au singulier, en minuscules. Sinon, chaîne vide "".
+- confidence : ta confiance dans ta réponse, entre 0 et 1.
