@@ -177,7 +177,7 @@ réponse attendue (ADR 0002).
 
 | Option de la requête | Valeur | Pourquoi |
 |---|---|---|
-| Ordre du message utilisateur | Image, puis texte | L'ordre validé sur le jeu de contrôle |
+| Ordre du message utilisateur | Texte, puis image  | L'ordre validé sur le jeu de contrôle |
 | `temperature` | `0` | Réponse la plus probable, identique d'un appel à l'autre |
 | `max_tokens` | `200` | La réponse tient en une trentaine de tokens |
 | `chat_template_kwargs` | `{"enable_thinking": false}` | Qwen3.5 « réfléchit » par défaut avant de répondre : des centaines de tokens en plus |
@@ -251,8 +251,8 @@ llama-server est remplacé par `httpx.MockTransport`, la base par des doublures.
 | Famille de cas | Ce qui est vérifié |
 |---|---|
 | Préparation de l'image | Réduction, proportions conservées, pas d'agrandissement, EXIF et GPS supprimés, orientation appliquée, fichiers illisibles refusés |
-| Prompt et schéma | Identiques aux fichiers validés de `scripts/vlm_prompts/` |
-| Requête envoyée | URL, image avant le texte, schéma (ordre `contenu` → `label`), `temperature: 0`, `max_tokens`, réflexion coupée, image réduite à 512 px en JPEG |
+| Prompt et schéma | Identiques aux fichiers validés de `scripts/vlm_prompts/` (ordre envoi différent)|
+| Requête envoyée | URL, texte avant l'image, schéma (ordre `contenu` → `label`), `temperature: 0`, `max_tokens`, réflexion coupée, image réduite à 512 px en JPEG |
 | Reconnu | Score et disclaimer renvoyés, ligne `log_vlm` complète |
 | Non reconnu | `aucun_aliment`, confiance sous le seuil, label vide, absent de CIQUAL, 8 sorties de modèle inexploitables (dont les anciens noms `confidence` et `aliment_unique`), corps sans `choices` |
 | Image invalide | Exception levée, VLM jamais appelé, rien journalisé |
