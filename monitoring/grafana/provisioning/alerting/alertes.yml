@@ -133,7 +133,7 @@ groups:
       severite: critique
     annotations:
       summary: 'Une dépendance ne répond plus : {{ index .Labels "dependance" }}.'
-      description: 'Indisponible depuis 2 min. Base : recherche et score coupés. Index vectoriel : chatbot coupé. Ollama : photo coupée.'
+      description: 'Indisponible depuis 2 min. Base : recherche et score coupés. Index vectoriel : chatbot coupé. VLM : photo coupée.'
       __dashboardUid__: alimendo-application
       __panelId__: "3"
     isPaused: false
@@ -358,7 +358,7 @@ groups:
       severite: warning
     annotations:
       summary: Temps de réponse p95 de la photo au-dessus de 30 s.
-      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Au-delà du délai d''attente d''Ollama, la photo échoue : voir l''alerte « VLM indisponible ».'
+      description: 'p95 mesuré : {{ humanize (index .Values "B").Value }} s. Au-delà du délai d''attente du VLM (50 s), la photo échoue : voir l''alerte « VLM indisponible ».'
       __dashboardUid__: alimendo-application
       __panelId__: "7"
     isPaused: false
@@ -952,8 +952,8 @@ groups:
     labels:
       severite: warning
     annotations:
-      summary: Plus de 10 % des analyses de photo sans réponse d'Ollama sur 15 min.
-      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Ollama arrêté, saturé ou trop lent pour son délai d''attente.'
+      summary: Plus de 10 % des analyses de photo sans réponse du VLM sur 15 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. VLM (llama-server) arrêté ou trop lent pour son délai d''attente.'
       __dashboardUid__: alimendo-modeles
       __panelId__: "12"
     isPaused: false
@@ -997,8 +997,8 @@ groups:
     labels:
       severite: critique
     annotations:
-      summary: Plus de 20 % des analyses de photo sans réponse d'Ollama sur 15 min.
-      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. Ollama arrêté, saturé ou trop lent pour son délai d''attente.'
+      summary: Plus de 20 % des analyses de photo sans réponse du VLM sur 15 min.
+      description: 'Taux mesuré : {{ humanizePercentage (index .Values "B").Value }}. VLM (llama-server) arrêté ou trop lent pour son délai d''attente.'
       __dashboardUid__: alimendo-modeles
       __panelId__: "12"
     isPaused: false

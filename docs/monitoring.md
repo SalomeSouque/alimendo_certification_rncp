@@ -67,7 +67,7 @@ versionnés (provisionnement Grafana), et non créés à la main dans l'interfac
 | Tokens Mistral consommés | `alimendo_llm_tokens_total{type}` | Défini en partie 4, utilisé ici pour le coût |
 | Budget journalier de tokens | `alimendo_llm_budget_tokens_jour` | Variable `MISTRAL_BUDGET_TOKENS_JOUR`, exposée par l'API |
 
-`dependance` prend les valeurs `base_de_donnees`, `index_vectoriel` et `ollama`. L'API les
+`dependance` prend les valeurs `base_de_donnees`, `index_vectoriel` et `vlm` (`/health` de llama-server). L'API les
 vérifie toutes les 30 secondes, en tâche de fond (`app/main.py`).
 
 Les tranches de l'histogramme de temps de réponse doivent contenir les seuils ci-dessous,
@@ -84,12 +84,12 @@ fixé à la moitié environ, pour prévenir avant.
 |---|---|---|---|
 | Latence p95 de la recherche et du score (`/search/aliments`, `/score/aliment/{id_aliment}`, `/score/code-barre/{code}`), sur 5 min | > 2,5 s | > 5 s | US « Analyser un aliment » : résultat en moins de 5 s par nom ou code-barre |
 | Latence p95 du chatbot (`/ai/chat`), sur 5 min | > 15 s | > 30 s | US « Poser une question au chatbot » : réponse en moins de 30 s |
-| Latence p95 de la photo (`/ai/vision`), sur 5 min | > 30 s | voir la ligne « échecs du VLM » (partie 4) | US « Analyser un aliment » : moins d'une minute. Au-delà du délai d'attente d'Ollama, la requête échoue au lieu d'être lente |
+| Latence p95 de la photo (`/ai/vision`), sur 5 min | > 30 s | voir la ligne « échecs du VLM » (partie 4) | US « Analyser un aliment » : moins d'une minute. Une photo prend 15 à 18 s sur le serveur. Au-delà du délai d'attente du VLM (50 s), la requête échoue au lieu d'être lente |
 | Latence p95 de la sonde `/health`, sur 5 min | > 0,5 s | > 2 s | La sonde ne fait aucun calcul : si elle ralentit, c'est toute l'API qui est ralentie |
 | Durée maximale d'une collecte de `/metrics`, sur 2 min (« API figée ») | > 0,5 s pendant 2 min | — | Quelques millisecondes en temps normal. Voit une boucle d'événements figée, que le p95 de `/health` ne voit pas (incident #56, partie 11) |
 | Taux de réponses 5xx, toutes routes, sur 5 min | > 5 % | > 10 % | Seuils d'usage pour un service web |
 | API joignable | — | `up == 0` pendant 1 min | Plus rien ne fonctionne |
-| Dépendance indisponible (base, index, Ollama) | — | `== 0` pendant 2 min | Une fonction entière est coupée (recherche, chatbot ou photo) |
+| Dépendance indisponible (base, index, VLM) | — | `== 0` pendant 2 min | Une fonction entière est coupée (recherche, chatbot ou photo) |
 | Tokens Mistral consommés sur 24 h | > 50 % du budget journalier | > 80 % du budget journalier | Prévenir avant que le plafond de dépense de la console Mistral ne coupe le chatbot |
 
 **Budget journalier en tokens.** Il se calcule à partir du plafond mensuel de la clé de
@@ -113,7 +113,8 @@ format `clé=valeur`, écrite sur la sortie standard et conservée par Docker (r
 |---|---|---|
 | Routage d'une question | `routage intent=… source=… confidence=…` (WARNING pour une détresse) | `alimendo_intent_predictions_total` |
 | Appel à Mistral | `appel mistral : statut=… latence_ms=… tokens_entree=… tokens_sortie=…` | `alimendo_llm_*` |
-| Appel à Ollama | `appel ollama : statut=… latence_ms=… json_valide=…` | `alimendo_vlm_*` |
+| Appel au VLM | `appel vlm : statut=… modele=… latence_ms=… tokens_entree=… json_valide=…` | `alimendo_vlm_*` |
+| Photo refusée, VLM occupé | `photo refusée : vlm occupé, analyses_en_cours=…` (WARNING) | 503 de `/ai/vision` dans `http_requests_total` |
 | Repli du RAG | `aucun extrait remonté - bascule sur le repli §7.3` | `alimendo_rag_reponses_total` |
 | Requête HTTP | journal d'accès d'uvicorn (adresse IP du client, méthode, chemin, statut) | `http_requests_total` |
 
@@ -127,8 +128,8 @@ n'apporterait rien de plus pour la lecture avec `docker compose logs`.
 ## 4. Métriques des modèles (C11)
 
 Alimendo utilise trois modèles : le classifieur d'intention (entraîné dans le projet),
-Mistral Small (génération des réponses du chatbot) et Qwen3-VL (reconnaissance d'un aliment
-sur photo). Aucune de ces métriques ne contient le texte d'une question, une image ou un
+Mistral Small (génération des réponses du chatbot) et Qwen3.5-0.8B (reconnaissance d'un
+aliment sur photo). Aucune de ces métriques ne contient le texte d'une question, une image ou un
 identifiant d'utilisatrice.
 
 ### 4.1 Ce qui est mesuré
@@ -141,7 +142,7 @@ identifiant d'utilisatrice.
 | Mistral | Appels réussis ou en échec | `alimendo_llm_requetes_total{statut}` | La disponibilité du service de génération |
 | Mistral | Durée d'un appel | `alimendo_llm_duree_secondes` (histogramme) | La part du temps de réponse du chatbot due au modèle de langage |
 | Mistral | Tokens consommés | `alimendo_llm_tokens_total{type}` (`entree` ou `sortie`) | Le coût, et la taille des contextes envoyés |
-| VLM | Analyses par résultat | `alimendo_vlm_analyses_total{resultat}` | `reconnu`, `non_rapproche` (aliment nommé mais absent de la base), `echec` (rien d'identifié) ou `indisponible` (Ollama en erreur ou délai dépassé) |
+| VLM | Analyses par résultat | `alimendo_vlm_analyses_total{resultat}` | `reconnu`, `non_rapproche` (aliment nommé mais absent de la base), `echec` (rien d'identifié) ou `indisponible` (VLM en erreur ou délai dépassé). Une photo refusée parce que le VLM est occupé n'est pas une analyse : elle n'est pas comptée ici |
 | VLM | Durée d'une analyse | `alimendo_vlm_duree_secondes` (histogramme) | Le temps d'inférence, très dépendant du matériel du serveur |
 | VLM | Confiance déclarée | `alimendo_vlm_confiance` (histogramme) | La confiance renvoyée par le modèle. Elle n'est pas calibrée : on suit son évolution, pas sa valeur absolue |
 
@@ -175,7 +176,7 @@ d'évaluation, barrière de qualité ; voir `docs/ci_ml.md`).
 | Part des prédictions du modèle avec une confiance < 0,3, sur 7 jours (au moins 20 prédictions) | > 50 % | — | Revue : les questions s'éloignent du jeu d'entraînement. Candidat au réentraînement |
 | Part des réponses du RAG en repli, sur 24 h (au moins 10 réponses) | > 50 % | — | Revue : index vide ou corpus mal adapté aux questions posées |
 | Taux d'échec des appels Mistral, sur 15 min | > 10 % | > 25 % | Vérifier le statut de Mistral, la clé et le plafond de dépense |
-| Part des analyses VLM `indisponible`, sur 15 min | > 10 % | > 20 % | Ollama arrêté, saturé ou trop lent pour le délai d'attente |
+| Part des analyses VLM `indisponible`, sur 15 min | > 10 % | > 20 % | VLM (llama-server) arrêté ou trop lent pour le délai d'attente |
 
 Ne déclenchent pas d'alerte, et sont affichés seulement sur le dashboard :
 
@@ -303,7 +304,7 @@ Vérifications :
    `modeles`.
 4. Alerte de test : voir la partie 9.3.
 
-Sans le profil `ai`, Ollama ne tourne pas : la dépendance `ollama` passe à 0 et l'alerte
+Sans le profil `ai`, le VLM ne tourne pas : la dépendance `vlm` passe à 0 et l'alerte
 « Dépendance indisponible » se déclenche au bout de 2 minutes. C'est attendu.
 
 **Si Grafana s'arrête au démarrage** (`Exited (1)`) : une erreur de provisionnement l'empêche
@@ -351,7 +352,7 @@ dans les étiquettes, le budget de tokens exposé et le webhook Discord renseign
 - **Classifieur** : répartition des intentions, étage de décision, confiance médiane et part
   des prédictions sous 0,3, à comparer aux valeurs de référence (partie 4.2).
 - **RAG et Mistral** : part des replis, taux d'échec et durée des appels.
-- **VLM** : résultats des analyses, part sans réponse d'Ollama, durée et confiance.
+- **VLM** : résultats des analyses, part sans réponse du VLM, durée et confiance.
 
 ### 9.3 Réagir à une alerte
 
