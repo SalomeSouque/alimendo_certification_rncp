@@ -45,7 +45,7 @@ Correspondances supplémentaires du Top 10 web 2021 :
   n'autorise que la caméra du site). La page porte une Content-Security-Policy
   qui limite les scripts au site lui-même et les appels réseau à l'API
   (`frontend/nginx.conf`, `frontend/vite.config.js`). Preuve : `curl -sI
-  https://DOMAINE/` (capture CAPTURE_CURL_HEADERS).
+  https://DOMAINE/` (capture `E4_C17-CR8_entetes_securite`, 11/12/2026, après l'ouverture).
 - A06 Composants vulnérables : `npm audit` sur le frontend. Le 27/11/2026,
   `npm audit --omit=dev` ne trouvait aucune vulnérabilité dans les dépendances
   livrées au navigateur ; les 11 signalées (6 modérées, 5 élevées : vite,
