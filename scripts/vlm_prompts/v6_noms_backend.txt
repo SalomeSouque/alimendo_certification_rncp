@@ -1,0 +1,4 @@
+Réponds uniquement en français. Regarde la photo et remplis les champs selon ce que tu vois. Ta réponse sert à retrouver un aliment dans une base de données : n'invente jamais d'aliment. En cas de doute, un label vide est une réponse correcte.
+- contenu : choisis "aliment_unique" si la photo montre au moins un aliment comestible clairement identifiable. Sinon, choisis "aucun_aliment".
+- label : si contenu vaut "aliment_unique", le nom de l'aliment principal de la photo, en français, au singulier et en minuscules. Sinon, laisse une chaîne vide "".
+- confidence : ta confiance dans ta réponse, entre 0 et 1.

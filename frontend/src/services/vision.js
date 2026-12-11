@@ -8,9 +8,10 @@ import { api } from './api';
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB
 
-// The backend gives Ollama 30 s (OLLAMA_TIMEOUT_SECONDS); keep a margin for
-// the upload and the score computation before giving up on the client side.
-export const VISION_TIMEOUT_MS = 45_000;
+// The backend gives the VLM 50 s (VLM_TIMEOUT_SECONDS: about 16 s per photo on
+// the server's CPU, plus one photo that may be waiting). Keep a margin for the
+// upload and the score computation before giving up on the client side.
+export const VISION_TIMEOUT_MS = 57_000;
 
 // VisionResponse.statut
 export const VISION_STATUS = { RECOGNIZED: 'reconnu', NOT_MATCHED: 'non_rapproche', FAILED: 'echec' };

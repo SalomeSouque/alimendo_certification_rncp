@@ -107,7 +107,7 @@ VLM_ANALYSES = Counter(
 )
 VLM_DUREE = Histogram(
     "alimendo_vlm_duree_secondes",
-    "Durée d'un appel à Ollama.",
+    "Durée d'un appel au VLM.",
     buckets=TRANCHES_DUREE_MODELE,
 )
 VLM_CONFIANCE = Histogram(
@@ -174,7 +174,7 @@ def enregistrer_appel_llm(
 
 
 def enregistrer_duree_vlm(duree_secondes: float) -> None:
-    """Enregistre la durée d'un appel à Ollama, réussi ou non."""
+    """Enregistre la durée d'un appel au VLM, réussi ou non."""
     VLM_DUREE.observe(duree_secondes)
 
 
@@ -242,8 +242,11 @@ async def boucle_verification(verifications: dict[str, Verification]) -> None:
         await asyncio.sleep(INTERVALLE_VERIFICATION_SECONDES)
 
 
-async def ollama_repond(base_url: str) -> bool:
-    """Indique si Ollama répond, sans lancer d'inférence."""
+async def vlm_repond(base_url: str) -> bool:
+    """Indique si llama-server est prêt, sans lancer d'inférence.
+
+    `/health` répond 503 tant que le modèle se charge, 200 ensuite.
+    """
     async with httpx.AsyncClient(timeout=DELAI_VERIFICATION_SECONDES) as client:
-        reponse = await client.get(f"{base_url}/api/tags")
+        reponse = await client.get(f"{base_url}/health")
     return reponse.status_code == 200

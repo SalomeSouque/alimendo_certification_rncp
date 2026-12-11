@@ -116,7 +116,7 @@
     {
       "type": "stat",
       "title": "Dépendances",
-      "description": "Base de données, index vectoriel et Ollama, vérifiés toutes les 30 s. Alerte critique si une dépendance est indisponible pendant 2 min.",
+      "description": "Base de données, index vectoriel et VLM (llama-server), vérifiés toutes les 30 s. Alerte critique si une dépendance est indisponible pendant 2 min.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -362,7 +362,7 @@
     {
       "type": "timeseries",
       "title": "Photo",
-      "description": "95 % des analyses de photo répondent en moins de cette durée. Seuil : warning 30 s. Au-delà du délai d'attente d'Ollama, la photo échoue : voir le dashboard Modèles.",
+      "description": "95 % des analyses de photo répondent en moins de cette durée. Seuil : warning 30 s. Au-delà du délai d'attente du VLM (50 s), la photo échoue : voir le dashboard Modèles.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

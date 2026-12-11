@@ -18,7 +18,7 @@ rapides, reproductibles et exécutables dans GitHub Actions sans réseau :
 | Classifieur d'intention | `FauxModele` (renvoie toujours la même classe) | `tests/test_intent_classifier.py` |
 | Embeddings, ChromaDB, Mistral | fonctions simulées, faux Mistral en `AsyncMock` | `_brancher_un_faux_rag()` (`tests/test_endpoints.py`) |
 | Open Food Facts | `recuperer_produit` simulé | `tests/test_score_code_barre.py` |
-| Ollama (VLM) | `httpx.MockTransport`, ou `_appeler_vlm` simulé dans les tests de route | `tests/test_vision_service.py`, `tests/test_ai_endpoints.py` |
+| VLM (llama-server) | `httpx.MockTransport`, ou `_appeler_vlm` simulé dans les tests de route | `tests/test_vision_service.py`, `tests/test_ai_endpoints.py` |
 | Coût réel de bcrypt (12 tours, environ 200 ms) | `bcrypt.hashpw` et `bcrypt.checkpw` ralentis à 300 ms par `time.sleep` (les tests tournent à `BCRYPT_ROUNDS=4`, ce qui cacherait le problème) | fixture `hachage_lent` (`tests/test_concurrence.py`) |
 | Temps qui passe (limites de débit) | `FausseHorloge`, avancée à la main | `tests/test_limite_debit.py` |
 
@@ -29,7 +29,7 @@ Ce que ces tests ne couvrent pas, et où c'est vérifié :
   `scripts/mesure_concurrence.py`, mesures avant / après dans l'issue #56 ;
 - le vrai Mistral : `scripts/validate_mistral.py` (`docs/services/resultats_validation_mistral.md`) ;
 - la conversion des nutriments Open Food Facts : `tests/test_openfoodfacts_service.py`.
-- le vrai VLM : `scripts/vlm_curl_test.sh` sur un jeu de photos (`docs/services/ollama.md` § 8) ;
+- le vrai VLM : `scripts/vlm_curl_test.sh` sur le jeu de photos de contrôle (`docs/services/vlm.md` § 8) ;
 
 ## 2. Lancer les tests
 
@@ -56,7 +56,7 @@ Dans GitHub Actions, le job `backend` du workflow `ci.yml` lance la même comman
 | `GET /score/aliment/{id}` | public | 200 avec disclaimer, 404, 422 | `test_endpoints.py` |
 | `GET /score/code-barre/{code}` | public | 200 avec attribution OFF, 404, 503, 422 | `test_score_code_barre.py` |
 | `POST /ai/chat` | JWT | 200 RAG avec sources, 200 hors périmètre, 200 détresse, 401 sans jeton, 401 jeton invalide, 401 compte supprimé, 403 accès non validé, 200 après validation, 403 après révocation (même jeton), 422, 503 Mistral indisponible, 429 au-delà de 10 questions par minute (un autre compte passe), 429 au-delà de 150 sur 24 h, 403 sans consommer de quota | `test_ai_endpoints.py`, `test_api_access.py`, `test_endpoints.py`, `test_acces_ia.py`, `test_limite_debit.py` |
-| `POST /ai/vision` | JWT | 200 aliment reconnu avec score et disclaimer, 200 photo sans aliment unique avec message, 401, 403 accès non validé, 413 image trop lourde, 415 mauvais format, 422 image illisible, 503 VLM indisponible, 429 au-delà de 5 photos par minute | `test_ai_endpoints.py`, `test_api_access.py`, `test_endpoints.py`, `test_limite_debit.py` (logique du service : `test_vision_service.py`) |
+| `POST /ai/vision` | JWT | 200 aliment reconnu avec score et disclaimer, 200 photo sans aliment avec message, 401, 403 accès non validé, 413 image trop lourde, 415 mauvais format, 422 image illisible, 503 VLM indisponible, 503 VLM occupé avec `Retry-After`, 429 au-delà de 5 photos par minute | `test_ai_endpoints.py`, `test_api_access.py`, `test_endpoints.py`, `test_limite_debit.py` (logique du service : `test_vision_service.py`) |
 | `GET /admin/utilisateurs` | admin | 200 données minimales, 401 sans jeton, 403 compte non admin | `test_acces_ia.py` |
 | `PATCH /admin/utilisateurs/{id}/acces-ia` | admin | 200 ouverture et fermeture, 404 compte inconnu, 401 sans jeton, 403 compte non admin | `test_acces_ia.py` |
 
@@ -80,6 +80,7 @@ précédent.
 | à compléter | `uv run pytest tests -q` (CI de la PR `feat/data-api`) | à compléter (attendu : 179 passed) |
 | 03/11/2026 | `uv run pytest tests -q --cov` (poste de développement, après l'ajout de `test_config_ollama.py`) | ⟨ 1242 passed⟩, couverture ⟨ 84%⟩ |
 | 09/12/2026 | `uv run pytest tests -q` (`develop` après la PR #57, limites de débit) | 332 passed |
+| 11/12/2026 | `uv run pytest tests -q --cov` (branche `fix/vlm-llamacpp`, VLM sur llama-server) | 336 passed, couverture 87 %, `vision_service.py` à 100 % |
 
 ## 5. Interprétation
 
@@ -135,7 +136,7 @@ applicatif. Elles sont vérifiées par leur exécution réelle (`docs/acces_base
   requêtes sont vérifiées contre la vraie base par `scripts/run_extractions.py` (`docs/requetes.md`).
 - **`vision_service.py`** était couvert à 54 % quand la route renvoyait encore 501. Avec le
   branchement du VLM et `test_vision_service.py` (reconnu, non reconnu, image invalide, service
-  indisponible), il passe à XX %.
+  indisponible, service occupé), il passe à 100 % (11/12/2026).
 - **`core/logging_config.py`** : les motifs de masquage des secrets dans les logs ne sont pas testés
   directement (le test `test_les_logs_ne_contiennent_ni_cle_ni_question` vérifie seulement que le
   client Mistral n'écrit pas la clé). Piste d'amélioration : un test unitaire de ces motifs.

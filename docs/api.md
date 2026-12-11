@@ -39,7 +39,7 @@ uv run python ../scripts/export_openapi.py
 | GET | `/score/aliment/{id}` | public | Score, badges et alternatives | CIQUAL + référentiel de score |
 | GET | `/score/code-barre/{code}` | public | Score d'un produit scanné | API Open Food Facts, à la demande |
 | POST | `/ai/chat` | JWT + accès IA validé | Chatbot RAG | corpus RAG (ChromaDB) + Mistral |
-| POST | `/ai/vision` | JWT + accès IA validé | Reconnaissance photo, puis score de l'aliment reconnu | VLM Qwen3-VL (Ollama, local) + CIQUAL + référentiel de score |
+| POST | `/ai/vision` | JWT + accès IA validé | Reconnaissance photo, puis score de l'aliment reconnu | VLM Qwen3.5-0.8B (llama-server, local) + CIQUAL + référentiel de score |
 
 | GET | `/admin/utilisateurs` | JWT, rôle admin | Liste des comptes (id, email, rôle, date d'inscription, accès IA) | table `utilisateur` |
 | PATCH | `/admin/utilisateurs/{id}/acces-ia` | JWT, rôle admin | Ouvrir ou fermer l'accès IA d'un compte. Corps : `{ "acces_ia": true }` | table `utilisateur` |
@@ -92,7 +92,7 @@ Authorization: Bearer eyJhbGciOi...
 | 409 | Email déjà utilisé à l'inscription |
 | 413 / 415 | Photo trop lourde (5 Mo maximum) ou format non supporté |
 | 422 | Entrée refusée par la validation (terme de recherche trop court, code-barre qui n'est pas fait de 8 à 14 chiffres, email mal formé, photo illisible...) |
-| 503 | Service externe indisponible (Open Food Facts, Mistral, ChromaDB, Ollama) |
+| 503 | Service externe indisponible (Open Food Facts, Mistral, ChromaDB, VLM), ou VLM occupé par d'autres photos (avec l'en-tête `Retry-After`) |
 
 Les erreurs ont toujours la forme `{ "detail": "message" }`, ce que lit le frontend
 (`frontend/src/services/api.js`).
@@ -115,7 +115,7 @@ Correspondance entre les données que le projet doit mettre à disposition (spé
 | Score d'un aliment, badges fer / magnésium, alternatives de la même catégorie | CIQUAL + référentiel de score | `GET /score/aliment/{id}` | `AlimentDetail` : score, badges, alternatives, disclaimer, citation | capture Swagger + page `/aliment/:id` |
 | Score d'un produit emballé à partir de son code-barre | API Open Food Facts, à la demande, sans stockage | `GET /score/code-barre/{code}` | `AlimentDetail` : nom, image (vignette de face, avec repli), score calculé depuis les nutriments | capture de la route avec un vrai code + page `/produit/:code` |
 | Réponses documentaires sourcées sur l'endométriose et l'alimentation | Corpus RAG, index ChromaDB | `POST /ai/chat` (JWT) | réponse, sources (titre, URL), disclaimer | page `/chatbot` |
-| Score d'un aliment brut identifié sur une photo | VLM Qwen3-VL + CIQUAL | `POST /ai/vision` (JWT) | label reconnu, `AlimentDetail` | page `/aliment-frais` |
+| Score d'un aliment brut identifié sur une photo | VLM Qwen3.5-0.8B + CIQUAL | `POST /ai/vision` (JWT) | label reconnu, `AlimentDetail` | page `/aliment-frais` |
 | Compte de l'utilisatrice | table `utilisateur` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | jeton, id, email, rôle | `test_endpoints.py`, page `/connexion` |
 
 **Limites connues.** Beaucoup de produits Open Food Facts ont des micronutriments non renseignés :

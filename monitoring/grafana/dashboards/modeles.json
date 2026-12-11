@@ -543,7 +543,7 @@
     {
       "type": "bargauge",
       "title": "Analyses sur 24 h",
-      "description": "reconnu : aliment identifié et trouvé en base · non_rapproche : nommé mais absent de la base · echec : rien d'identifié · indisponible : Ollama en erreur ou trop lent.",
+      "description": "reconnu : aliment identifié et trouvé en base · non_rapproche : nommé mais absent de la base · echec : rien d'identifié · indisponible : VLM (llama-server) en erreur ou trop lent.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -596,7 +596,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Analyses sans réponse d'Ollama (15 min)",
+      "title": "Analyses sans réponse du VLM (15 min)",
       "description": "Part des analyses de photo au résultat « indisponible ». Seuils : warning 10 %, critique 20 %.",
       "datasource": {
         "type": "prometheus",
@@ -676,7 +676,7 @@
     {
       "type": "timeseries",
       "title": "Durée et confiance du VLM",
-      "description": "Durée p95 d'un appel à Ollama (15 min) et confiance médiane déclarée par le modèle (7 jours). La confiance n'est pas calibrée : suivre son évolution, sans alerte.",
+      "description": "Durée p95 d'un appel au VLM (15 min) et confiance médiane déclarée par le modèle (7 jours). La confiance n'est pas calibrée : suivre son évolution, sans alerte.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

@@ -32,7 +32,7 @@ Internet ──HTTPS──► Traefik (hébergeur)
 
 Choix de structure :
 
-- **Deux réseaux Docker.** `db`, `chromadb` et `ollama` ne sont que sur le réseau privé
+- **Deux réseaux Docker.** `db`, `chromadb` et `vlm` ne sont que sur le réseau privé
   `internal` : ni Traefik ni les autres projets du serveur ne les voient. `api` est sur les
   deux réseaux, `frontend` et `maintenance` seulement sur celui de Traefik.
 - **Aucun port public.** Seuls PostgreSQL et ChromaDB publient un port, sur la boucle locale
@@ -68,6 +68,15 @@ Relevés du 14/11/2026 (date) :
 | Traefik : réseau, entrypoint HTTPS, certresolver | fournis par l'hébergeur, renseignés dans le `.env` |
 
 Mon utilisateur appartient au groupe `docker` (nécessaire au cron de sauvegarde).
+
+**VLM sur ce CPU (mesures du 10/12/2026).** Sans GPU et avec un processeur sans AVX,
+Qwen3-VL 2B servi par Ollama prenait environ 8 minutes par photo. Le service `vlm` sert donc
+Qwen3.5-0.8B avec llama-server : **15,6 à 17,1 s par photo**, 8 photos de contrôle conformes
+sur 8. Réglages retenus : 8 cœurs réservés sur 16 (`VLM_CPUSET`, `VLM_THREADS`), 6 Go de
+mémoire sans swap, 64 à 256 tokens par image, photos réduites à 512 px, une photo à la fois.
+Les deux fichiers du modèle (environ 1 Go) se posent une fois dans `modeles/vlm/`, avant le
+premier lancement du profil `ai` ([`docs/services/vlm.md`](services/vlm.md), partie 3).
+Décision et mesures : [ADR 0002](adr/0002-vlm-llama-server-qwen35.md).
 
 ## 4. Premier déploiement
 

@@ -153,19 +153,27 @@ def test_dependance_en_panne_ou_en_erreur_vaut_zero():
     assert _valeur("alimendo_dependance_disponible", dependance="c") == 0
 
 
-@pytest.mark.parametrize(("statut", "attendu"), [(200, True), (500, False)])
-def test_ollama_repond_selon_le_statut(monkeypatch, statut, attendu):
+@pytest.mark.parametrize(("statut", "attendu"), [(200, True), (503, False)])
+def test_vlm_repond_selon_le_statut(monkeypatch, statut, attendu):
+    """/health de llama-server : 200 quand le modèle est chargé, 503 pendant le chargement."""
     import httpx
 
     vrai_client = httpx.AsyncClient
-    transport = httpx.MockTransport(lambda requete: httpx.Response(statut, json={"models": []}))
+    requetes: list[httpx.Request] = []
+
+    def gestionnaire(requete: httpx.Request) -> httpx.Response:
+        requetes.append(requete)
+        return httpx.Response(statut, json={"status": "ok"})
+
+    transport = httpx.MockTransport(gestionnaire)
     monkeypatch.setattr(
         metriques.httpx,
         "AsyncClient",
         lambda **options: vrai_client(transport=transport, **options),
     )
 
-    assert asyncio.run(metriques.ollama_repond("http://ollama-test:11434")) is attendu
+    assert asyncio.run(metriques.vlm_repond("http://vlm-test:8080")) is attendu
+    assert str(requetes[0].url) == "http://vlm-test:8080/health"
 
 
 @pytest.mark.parametrize(
