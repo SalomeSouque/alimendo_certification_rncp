@@ -11,6 +11,8 @@ __pycache__/
 
 rag/data/chroma*
 data/ciqual/
+# Fichiers du VLM (environ 1 Go), posés à la main : docs/services/vlm.md
+modeles/
 
 # Couverture de tests (pytest-cov)
 .coverage

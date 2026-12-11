@@ -24,28 +24,52 @@ services:
     volumes: 
       - chroma_data:/data
 
-  # VLM de reconnaissance photo (Qwen3-VL). Qwen3-VL exige Ollama >= 0.12.7
-  # (https://ollama.com/library/qwen3-vl). Version épinglée, jamais latest.
-  ollama:
+  # VLM de reconnaissance photo : Qwen3.5-0.8B servi par llama-server (llama.cpp),
+  # sur CPU, avec les réglages mesurés sur le serveur (docs/services/vlm.md).
+  # Image épinglée par son empreinte : le tag `server` change tous les jours.
+  # Les deux fichiers du modèle sont posés à la main dans VLM_MODELES_DIR.
+  vlm:
     profiles: ["ai"]
-    image: ollama/ollama:0.40.12
+    image: ghcr.io/ggml-org/llama.cpp@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b
     ports:
-      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+      - "127.0.0.1:${VLM_PORT:-8080}:8080"
     volumes:
-      - ollama_models:/root/.ollama
-    environment:
-      # Garde le modèle chargé en VRAM 10 min après la dernière photo.
-      OLLAMA_KEEP_ALIVE: "10m"
-      # 6 Go de VRAM : un seul modèle chargé à la fois.
-      OLLAMA_MAX_LOADED_MODELS: "1"
-    # Sans cette réservation, Ollama tourne sur le CPU, sans aucune erreur.
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+      - ${VLM_MODELES_DIR:-./modeles/vlm}:/modeles:ro
+    # Cœurs réservés (et non plafonnés) : un plafond --cpus avec trop de threads
+    # effondre la vitesse. -t doit valoir le nombre de cœurs de VLM_CPUSET.
+    cpuset: "${VLM_CPUSET:-0-7}"
+    mem_limit: ${VLM_MEMOIRE:-6g}
+    memswap_limit: ${VLM_MEMOIRE:-6g}
+    command:
+      - -m
+      - /modeles/Qwen3.5-0.8B-Q8_0.gguf
+      - --mmproj
+      - /modeles/mmproj-BF16.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -t
+      - "${VLM_THREADS:-8}"
+      - -c
+      - "4096"
+      - --jinja
+      # Une photo à la fois : la suivante attend son tour au lieu de partager les cœurs.
+      - --parallel
+      - "1"
+      # Plafond de tokens par image : c'est ce réglage qui ramène une photo
+      # de ~8 min (Ollama, ~1 300 tokens imposés) à ~16 s.
+      - --image-min-tokens
+      - "64"
+      - --image-max-tokens
+      - "256"
+    healthcheck:
+      # /health répond 503 tant que le modèle se charge.
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   frontend:
     profiles: ["app"]
@@ -110,6 +134,5 @@ services:
 volumes:
   pgdata:
   chroma_data:
-  ollama_models:
   prometheus_data:
   grafana_data:

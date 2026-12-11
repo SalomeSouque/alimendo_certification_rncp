@@ -147,19 +147,53 @@ services:
       - "traefik.http.routers.alimendo-metrics.tls.certresolver=${TRAEFIK_CERTRESOLVER}"
       - "traefik.http.routers.alimendo-metrics.service=alimendo-maint"
 
-  # VLM : décision en attente des relevés du serveur (GPU ou non).
-  # Pas de réservation GPU ici : à ajouter seulement si le serveur a une carte NVIDIA
-  # et le NVIDIA Container Toolkit. Sur CPU, mesurer le temps d'une identification avant de garder.
-  ollama:
+  # VLM : Qwen3.5-0.8B servi par llama-server (llama.cpp), sur le CPU du serveur
+  # (Xeon X5570, sans AVX ni GPU). Réglages et mesures : docs/services/vlm.md.
+  # Image épinglée par son empreinte : le tag `server` change tous les jours.
+  # Les deux fichiers du modèle sont posés à la main dans VLM_MODELES_DIR.
+  # Aucun port publié : seule l'API l'appelle, par le réseau interne.
+  vlm:
     profiles: ["ai"]
-    image: ollama/ollama:0.40.12
+    image: ghcr.io/ggml-org/llama.cpp@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b
     restart: unless-stopped
     logging: *logging
     volumes:
-      - ollama_models:/root/.ollama
-    environment:
-      OLLAMA_KEEP_ALIVE: "10m"
-      OLLAMA_MAX_LOADED_MODELS: "1"
+      - ${VLM_MODELES_DIR:-./modeles/vlm}:/modeles:ro
+    # Cœurs réservés (et non plafonnés) : un plafond --cpus avec trop de threads
+    # effondre la vitesse. -t doit valoir le nombre de cœurs de VLM_CPUSET.
+    cpuset: "${VLM_CPUSET:-0-7}"
+    mem_limit: ${VLM_MEMOIRE:-6g}
+    memswap_limit: ${VLM_MEMOIRE:-6g}
+    command:
+      - -m
+      - /modeles/Qwen3.5-0.8B-Q8_0.gguf
+      - --mmproj
+      - /modeles/mmproj-BF16.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -t
+      - "${VLM_THREADS:-8}"
+      - -c
+      - "4096"
+      - --jinja
+      # Une photo à la fois : la suivante attend son tour au lieu de partager les cœurs.
+      - --parallel
+      - "1"
+      # Plafond de tokens par image : c'est ce réglage qui ramène une photo
+      # de ~8 min (Ollama, ~1 300 tokens imposés) à ~16 s.
+      - --image-min-tokens
+      - "64"
+      - --image-max-tokens
+      - "256"
+    healthcheck:
+      # /health répond 503 tant que le modèle se charge.
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     networks: [internal]
 
   # Monitorage (docs/monitoring.md). Sans profil : démarré avec la stack par deploy.sh.
@@ -205,7 +239,7 @@ services:
     networks: [internal]
 
 networks:
-  # Réseau privé : db, chromadb et ollama ne sont jamais vus par Traefik.
+  # Réseau privé : db, chromadb et vlm ne sont jamais vus par Traefik.
   internal: {}
   traefik:
     external: true
@@ -214,6 +248,5 @@ networks:
 volumes:
   pgdata:
   chroma_data:
-  ollama_models:
   prometheus_data:
   grafana_data:
