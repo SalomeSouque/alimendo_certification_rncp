@@ -37,7 +37,7 @@ describe('Fresh food photo (POST /ai/vision)', () => {
     expect(screen.getByRole('img', { name: 'Photo envoyée' })).toBeInTheDocument();
 
     resolve(jsonResponse(200, {
-      statut: 'reconnu', contenu: 'aliment_unique', label_identifie: 'saumon', score_confiance: 0.9,
+      statut: 'reconnu', contenu: 'aliment', label_identifie: 'saumon', score_confiance: 0.9,
       id_aliment: 26035, resultat: foodDetail(), message: null,
     }));
 
