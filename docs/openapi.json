@@ -88,6 +88,9 @@
           "409": {
             "description": "Un compte existe déjà avec cet email."
           },
+          "429": {
+            "description": "Trop d'inscriptions depuis cette adresse, ou au total."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -132,6 +135,9 @@
           },
           "401": {
             "description": "Email ou mot de passe incorrect."
+          },
+          "429": {
+            "description": "Trop de tentatives de connexion depuis cette adresse."
           },
           "422": {
             "description": "Validation Error",
@@ -395,8 +401,11 @@
           "403": {
             "description": "Accès IA pas encore validé par une admin."
           },
+          "429": {
+            "description": "Limite de demandes du compte atteinte (par minute ou sur 24 h)."
+          },
           "503": {
-            "description": "Service IA (index, embeddings, Mistral ou Ollama) indisponible."
+            "description": "Service IA (index, embeddings, Mistral ou VLM) indisponible ou occupé."
           },
           "422": {
             "description": "Validation Error",
@@ -422,7 +431,7 @@
           "intelligence artificielle"
         ],
         "summary": "Identifier un aliment sur une photo",
-        "description": "Identifie un aliment brut à partir d'une photo et renvoie son score.\n\nLa réponse est toujours un 200 quand le VLM a répondu, même si aucun\naliment n'est reconnu : `statut` et `message` décrivent alors l'issue.\nL'image n'est jamais stockée.\n\nRaises:\n    HTTPException: 415 si le type de fichier n'est pas une image autorisée,\n        413 si l'image dépasse la taille maximale,\n        422 si le fichier n'est pas une image lisible,\n        503 si Ollama est injoignable, trop lent ou en erreur.",
+        "description": "Identifie un aliment brut à partir d'une photo et renvoie son score.\n\nLa réponse est toujours un 200 quand le VLM a répondu, même si aucun\naliment n'est reconnu : `statut` et `message` décrivent alors l'issue.\nL'image n'est jamais stockée.\n\nRaises:\n    HTTPException: 415 si le type de fichier n'est pas une image autorisée,\n        413 si l'image dépasse la taille maximale,\n        422 si le fichier n'est pas une image lisible,\n        503 si le VLM est déjà occupé par d'autres photos (avec\n        l'en-tête Retry-After), injoignable, trop lent ou en erreur.",
         "operationId": "vision_ai_vision_post",
         "requestBody": {
           "content": {
@@ -451,8 +460,11 @@
           "403": {
             "description": "Accès IA pas encore validé par une admin."
           },
+          "429": {
+            "description": "Limite de demandes du compte atteinte (par minute ou sur 24 h)."
+          },
           "503": {
-            "description": "Service IA (index, embeddings, Mistral ou Ollama) indisponible."
+            "description": "Service IA (index, embeddings, Mistral ou VLM) indisponible ou occupé."
           },
           "413": {
             "description": "Image de plus de 5 Mo."
@@ -1235,7 +1247,7 @@
               }
             ],
             "title": "Contenu",
-            "description": "Classement de la photo par le VLM : aliment_unique | plusieurs_aliments | plat_prepare | aucun_aliment. Null si le VLM n'a pas renvoyé de réponse exploitable."
+            "description": "Ce que le VLM voit sur la photo : aliment | aucun_aliment. Null si le VLM n'a pas renvoyé de réponse exploitable."
           },
           "label_identifie": {
             "anyOf": [

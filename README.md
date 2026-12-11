@@ -26,9 +26,7 @@ de sources sélectionnées.
 | Routage d'intention | Classifieur scikit-learn (TF-IDF + régression logistique), 5 classes, avec filet de sécurité déterministe |
 | Qualité | `ruff`, `pytest`, CI GitHub Actions (frontend + backend) |
 | Monitorage | Prometheus et Grafana (profil `monitoring`), alertes sur Discord |
-
-**Prochaine étape (non branchée) :** reconnaissance d'aliments par photo via un
-VLM Qwen3-VL 4B servi par Ollama (service `ollama`, profil `ai`).
+| VLM (reconnaissance photo) | Qwen3.5-0.8B servi par llama-server (llama.cpp), en local sur CPU (service `vlm`, profil `ai`). Fichiers du modèle à poser une fois : [`docs/services/vlm.md`](docs/services/vlm.md) § 3. Choix : [ADR 0002](docs/adr/0002-vlm-llama-server-qwen35.md) |
 
 ## Architecture du backend
 
@@ -58,7 +56,7 @@ L'accès se gère depuis la page `/admin` du site ou avec le script
 | Route | Modèle(s) | Comportement |
 |---|---|---|
 | `POST /ai/chat` | Filet de sécurité + classifieur d'intention + Mistral (RAG) | La question passe d'abord par le filet de sécurité (détresse), puis par le classifieur (`backend/app/ml/intent_classifier.pkl`). Seule l'intention `in_scope` interroge ChromaDB et Mistral ; les quatre autres renvoient un texte validé des guidelines. `422` si la question fait moins de 3 ou plus de 1000 caractères, `503` si un service dépendant est indisponible. |
-| `POST /ai/vision` | Qwen3-VL 4B via Ollama (local, GPU) | Identifie un aliment brut sur une photo et renvoie son score (`200`). Une photo sans aliment unique renvoie `200` avec un message vers la recherche par nom. `415` si le fichier n'est pas une image JPEG, PNG ou WebP, `413` au-delà de 5 Mo, `422` si l'image est illisible, `503` si Ollama est indisponible. Voir [`docs/services/ollama.md`](docs/services/ollama.md). |
+| `POST /ai/vision` | Qwen3.5-0.8B via llama-server (local, CPU) | Identifie un aliment sur une photo et renvoie son score (`200`). Une photo sans aliment renvoie `200` avec un message vers la recherche par nom. `415` si le fichier n'est pas une image JPEG, PNG ou WebP, `413` au-delà de 5 Mo, `422` si l'image est illisible, `503` si le VLM est indisponible, ou occupé par d'autres photos (avec `Retry-After`). Voir [`docs/services/vlm.md`](docs/services/vlm.md). |
 
 Le classifieur est l'artefact produit par le notebook `02_classifieur.ipynb`
 (dépôt `alimendo_data_science`), versionné avec ses métadonnées dans
@@ -239,7 +237,8 @@ Toutes les variables sont décrites dans `.env.example`. Les principales :
 | `JWT_SECRET_KEY` | Clé de signature des jetons JWT (secret, jamais commité) |
 | `MISTRAL_API_KEY` | Clé de l'API Mistral (chatbot RAG) |
 | `BCRYPT_ROUNDS` | Coût du hachage bcrypt |
-| `CHROMADB_PORT`, `FRONTEND_PORT`, `FASTAPI_PORT`, `OLLAMA_PORT` | Ports hôte des services |
+| `CHROMADB_PORT`, `FRONTEND_PORT`, `FASTAPI_PORT`, `VLM_PORT` | Ports hôte des services |
+| `VLM_*` | Appel au VLM par l'API et lancement de llama-server : voir `.env.example` et `docs/services/vlm.md` § 4 |
 | `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`, `DISCORD_WEBHOOK_URL`, `MISTRAL_BUDGET_TOKENS_JOUR` | Monitorage : voir `docs/monitoring.md` § 8.2 |
 
 Aucun secret ne doit figurer dans le code ou les commits : seul `.env.example`
@@ -249,6 +248,7 @@ Aucun secret ne doit figurer dans le code ou les commits : seul `.env.example`
 
 **`docker compose up` ne démarre que `db` et `chromadb`.** C'est normal : `api`
 et `frontend` sont sous le profil `app`. Utilise `docker compose --profile app up`.
+Le VLM est sous le profil `ai` : `docker compose --profile app --profile ai up`.
 
 **`[Errno 98] address already in use` sur le port 8000.** Le conteneur `api`
 occupe déjà ce port. Inutile de lancer `uvicorn` en local en plus — l'API tourne

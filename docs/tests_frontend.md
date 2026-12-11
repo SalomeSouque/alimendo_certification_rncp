@@ -7,7 +7,7 @@ Projet Alimendo, compétence C10 (intégration de l'API dans l'application), cri
 Les tests vérifient que chaque écran **appelle le bon point de terminaison avec le bon contrat**, puis **réagit correctement à chaque réponse possible** : succès, jeton expiré (401) et erreur serveur, plus les cas propres à l'endpoint (404, 413, 503, validation).
 
 - **Outils :** Vitest (exécution), Testing Library (rendu React et interactions comme une utilisatrice : saisie, clic, envoi de fichier), jsdom (navigateur simulé).
-- **Réseau simulé :** `fetch` est remplacé par un mock (`src/test/mockFetch.js`) qui renvoie des réponses construites d'après `docs/openapi.json` (`src/test/fixtures.js`). Les tests ne dépendent donc ni du backend, ni d'Ollama, ni de Mistral, et la CI reste rapide et reproductible. La communication réelle avec l'API est vérifiée séparément, de bout en bout (captures, preuve C10-CR2).
+- **Réseau simulé :** `fetch` est remplacé par un mock (`src/test/mockFetch.js`) qui renvoie des réponses construites d'après `docs/openapi.json` (`src/test/fixtures.js`). Les tests ne dépendent donc ni du backend, ni du VLM, ni de Mistral, et la CI reste rapide et reproductible. La communication réelle avec l'API est vérifiée séparément, de bout en bout (captures, preuve C10-CR2).
 - **Ce qui est vérifié à chaque fois :**
   - l'URL appelée ;
   - la méthode ;
