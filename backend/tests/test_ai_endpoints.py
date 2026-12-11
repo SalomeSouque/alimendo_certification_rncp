@@ -6,9 +6,9 @@ comme le prévoient les spécifications (critère C9-CR2) :
 - /ai/chat fait passer la question par le routage d'intention (filet de
   sécurité puis classifieur) et renvoie la réponse prévue pour l'intention ;
 - /ai/vision renvoie l'aliment reconnu et son score, un 422 pour un fichier
-  illisible et un 503 explicite quand le VLM est indisponible.
+  illisible et un 503 explicite quand le VLM est indisponible ou occupé.
 
-Ni base de données, ni ChromaDB, ni Mistral, ni Ollama ne sont nécessaires :
+Ni base de données, ni ChromaDB, ni Mistral, ni VLM ne sont nécessaires :
 les intentions testées ici renvoient un texte figé, sans RAG ni LLM, et la
 réponse du VLM est simulée.
 """
@@ -110,7 +110,7 @@ def test_vision_reconnait_l_aliment_et_renvoie_son_score(
     monkeypatch.setattr(
         vision_service,
         "_appeler_vlm",
-        AsyncMock(return_value=vision_service.ReponseVLM("aliment_unique", "tomate", 0.98)),
+        AsyncMock(return_value=vision_service.ReponseVLM("aliment", "tomate", 0.98)),
     )
 
     reponse = client_api.post(
@@ -128,26 +128,26 @@ def test_vision_reconnait_l_aliment_et_renvoie_son_score(
     assert corps["resultat"]["mention_projet_etudiant"]
 
 
-def test_vision_photo_sans_aliment_unique_renvoie_200_et_un_message(
+def test_vision_photo_sans_aliment_renvoie_200_et_un_message(
     client_api, entetes_auth, vlm_simule, monkeypatch
 ):
     """Pas d'aliment reconnu n'est pas une erreur HTTP : le message oriente l'utilisatrice."""
     monkeypatch.setattr(
         vision_service,
         "_appeler_vlm",
-        AsyncMock(return_value=vision_service.ReponseVLM("plat_prepare", "", 0.98)),
+        AsyncMock(return_value=vision_service.ReponseVLM("aucun_aliment", "", 0.9)),
     )
 
     reponse = client_api.post(
         "/ai/vision",
-        files={"image": ("assiette.png", _photo_png(), "image/png")},
+        files={"image": ("souris.png", _photo_png(), "image/png")},
         headers=entetes_auth,
     )
 
     assert reponse.status_code == 200
     corps = reponse.json()
     assert corps["statut"] == "echec"
-    assert corps["contenu"] == "plat_prepare"
+    assert corps["contenu"] == "aucun_aliment"
     assert corps["resultat"] is None
     assert "recherche par nom" in corps["message"]
 
@@ -170,7 +170,7 @@ def test_vision_renvoie_503_si_le_vlm_est_indisponible(
     monkeypatch.setattr(
         vision_service,
         "_appeler_vlm",
-        AsyncMock(side_effect=vision_service.VLMIndisponibleError("Ollama injoignable")),
+        AsyncMock(side_effect=vision_service.VLMIndisponibleError("VLM injoignable")),
     )
 
     reponse = client_api.post(
@@ -181,3 +181,24 @@ def test_vision_renvoie_503_si_le_vlm_est_indisponible(
 
     assert reponse.status_code == 503
     assert "recherche textuelle" in reponse.json()["detail"]
+
+
+def test_vision_renvoie_503_avec_retry_after_si_le_vlm_est_occupe(
+    client_api, entetes_auth, vlm_simule, monkeypatch
+):
+    """Saturation (pas une panne) : message distinct, et Retry-After pour le client."""
+    monkeypatch.setattr(vision_service, "_analyses_en_cours", 2)
+    appel = AsyncMock()
+    monkeypatch.setattr(vision_service, "_appeler_vlm", appel)
+
+    reponse = client_api.post(
+        "/ai/vision",
+        files={"image": ("tomate.png", _photo_png(), "image/png")},
+        headers=entetes_auth,
+    )
+
+    assert reponse.status_code == 503
+    assert reponse.headers["Retry-After"] == "30"
+    assert "très sollicité" in reponse.json()["detail"]
+    assert "recherche par nom" in reponse.json()["detail"]
+    appel.assert_not_awaited()

@@ -32,12 +32,21 @@ router = APIRouter(
         401: {"description": "Jeton absent, invalide ou expiré."},
         403: {"description": "Accès IA pas encore validé par une admin."},
         429: {"description": "Limite de demandes du compte atteinte (par minute ou sur 24 h)."},
-        503: {"description": "Service IA (index, embeddings, Mistral ou Ollama) indisponible."},
+        503: {"description": "Service IA (index, embeddings, Mistral ou VLM) indisponible ou occupé."},
     },
 )
 
 # Taille maximale acceptée pour une photo d'aliment (5 Mo).
 TAILLE_MAX_IMAGE = 5 * 1024 * 1024
+
+# Photo refusée parce que le VLM analyse déjà d'autres photos. 503 et non 429 :
+# c'est tout le service qui est saturé, pas ce compte qui abuse. Retry-After
+# indique au client quand réessayer (une photo prend environ 16 s).
+MESSAGE_VLM_OCCUPE = (
+    "Le service photo est très sollicité en ce moment : votre photo n'a pas été "
+    "analysée. Réessayez dans une minute, ou utilisez la recherche par nom."
+)
+DELAI_NOUVEL_ESSAI_SECONDES = 30
 
 # Types d'images acceptés.
 TYPES_IMAGE_AUTORISES = frozenset({"image/jpeg", "image/png", "image/webp"})
@@ -102,7 +111,8 @@ async def vision(
         HTTPException: 415 si le type de fichier n'est pas une image autorisée,
             413 si l'image dépasse la taille maximale,
             422 si le fichier n'est pas une image lisible,
-            503 si Ollama est injoignable, trop lent ou en erreur.
+            503 si le VLM est déjà occupé par d'autres photos (avec
+            l'en-tête Retry-After), injoignable, trop lent ou en erreur.
     """
     if image.content_type not in TYPES_IMAGE_AUTORISES:
         raise HTTPException(
@@ -123,6 +133,12 @@ async def vision(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Le fichier envoyé n'est pas une image lisible.",
+        ) from exc
+    except vision_service.VLMOccupeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=MESSAGE_VLM_OCCUPE,
+            headers={"Retry-After": str(DELAI_NOUVEL_ESSAI_SECONDES)},
         ) from exc
     except vision_service.VLMIndisponibleError as exc:
         raise HTTPException(

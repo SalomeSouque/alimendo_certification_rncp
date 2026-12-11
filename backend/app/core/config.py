@@ -273,44 +273,39 @@ def get_mistral_settings() -> MistralSettings:
 
 
 
-# Ollama (VLM) 
+# VLM (llama-server de llama.cpp)
 
 
 @dataclass(frozen=True)
-class OllamaSettings:
+class VlmSettings:
     """Paramètres d'appel au VLM de reconnaissance photo."""
 
     base_url: str
-    model: str
     timeout_seconds: float
     confidence_threshold: float
-    num_ctx: int
     image_max_px: int
+    requetes_max: int
 
 
 @lru_cache(maxsize=1)
-def get_ollama_settings() -> OllamaSettings:
-    """Construit et met en cache la configuration Ollama.
+def get_vlm_settings() -> VlmSettings:
+    """Construit et met en cache la configuration du VLM.
 
-    Le modèle par défaut est la variante « instruct » quantifiée en q4_K_M.
-    Le tag court `qwen3-vl:4b` désigne la variante « thinking » (même digest
-    dans la bibliothèque Ollama), trop lente pour une classification de photo.
+    Seuls les réglages de l'appel sont ici. Le modèle, le nombre de threads
+    et la taille du contexte se fixent au lancement de llama-server
+    (docker-compose), pas dans la requête.
 
     Raises:
-        ConfigurationError: si le nom du modèle est vide, si le délai
-            d'attente, la taille du contexte ou la taille d'image n'est pas
-            strictement positif, ou si le seuil de confiance sort de
-            l'intervalle [0, 1].
+        ConfigurationError: si le délai d'attente, la taille d'image ou le
+            nombre de requêtes simultanées n'est pas strictement positif,
+            ou si le seuil de confiance sort de l'intervalle [0, 1].
     """
-    model = os.getenv("OLLAMA_MODEL", "qwen3-vl:4b-instruct-q4_K_M").strip()
-    if not model:
-        raise ConfigurationError("OLLAMA_MODEL ne doit pas être vide.")
-
-    # 30 s : le pire cas mesuré est un démarrage à froid à 17,3 s (docs/services/ollama.md § 8).
-    timeout_seconds = _read_float("OLLAMA_TIMEOUT_SECONDS", "30")
+    # 50 s : une photo prend 15,6 à 17,1 s sur le serveur et peut attendre la
+    # précédente (VLM_REQUETES_MAX). Le front attend 57 s, un peu plus que l'API.
+    timeout_seconds = _read_float("VLM_TIMEOUT_SECONDS", "50")
     if timeout_seconds <= 0:
         raise ConfigurationError(
-            f"OLLAMA_TIMEOUT_SECONDS doit être strictement positif, reçu : {timeout_seconds}"
+            f"VLM_TIMEOUT_SECONDS doit être strictement positif, reçu : {timeout_seconds}"
         )
 
     confidence_threshold = _read_float("VLM_CONFIDENCE_THRESHOLD", "0.5")
@@ -320,26 +315,28 @@ def get_ollama_settings() -> OllamaSettings:
             f"reçu : {confidence_threshold}"
         )
 
-    # Taille du contexte du modèle, en tokens. Une photo de 1024 px coûte
-    # environ 1 300 tokens ; une photo de téléphone non réduite, plus de 4 000.
-    num_ctx = _read_int("OLLAMA_NUM_CTX", "4096")
-    if num_ctx <= 0:
-        raise ConfigurationError(f"OLLAMA_NUM_CTX doit être strictement positif, reçu : {num_ctx}")
-
     # Plus grand côté de l'image envoyée au VLM, après redimensionnement.
-    image_max_px = _read_int("VLM_IMAGE_MAX_PX", "1024")
+    # 512 px : taille mesurée sur le serveur ; au-delà, plus de calcul sans gain.
+    image_max_px = _read_int("VLM_IMAGE_MAX_PX", "512")
     if image_max_px <= 0:
         raise ConfigurationError(
             f"VLM_IMAGE_MAX_PX doit être strictement positif, reçu : {image_max_px}"
         )
 
-    return OllamaSettings(
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://ollama:11434").strip().rstrip("/"),
-        model=model,
+    # Photos envoyées en même temps au VLM : une en calcul, une en attente.
+    # Au-delà, l'API répond tout de suite « service occupé » (503).
+    requetes_max = _read_int("VLM_REQUETES_MAX", "2")
+    if requetes_max <= 0:
+        raise ConfigurationError(
+            f"VLM_REQUETES_MAX doit être strictement positif, reçu : {requetes_max}"
+        )
+
+    return VlmSettings(
+        base_url=os.getenv("VLM_BASE_URL", "http://vlm:8080").strip().rstrip("/"),
         timeout_seconds=timeout_seconds,
         confidence_threshold=confidence_threshold,
-        num_ctx=num_ctx,
         image_max_px=image_max_px,
+        requetes_max=requetes_max,
     )
 
 

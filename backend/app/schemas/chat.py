@@ -92,9 +92,8 @@ class VisionResponse(BaseModel):
     contenu: str | None = Field(
         default=None,
         description=(
-            "Classement de la photo par le VLM : aliment_unique | "
-            "plusieurs_aliments | plat_prepare | aucun_aliment. Null si le VLM "
-            "n'a pas renvoyé de réponse exploitable."
+            "Ce que le VLM voit sur la photo : aliment | aucun_aliment. Null si "
+            "le VLM n'a pas renvoyé de réponse exploitable."
         ),
     )
     label_identifie: str | None = None

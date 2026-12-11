@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.core import metriques
-from app.core.config import get_app_settings, get_ollama_settings
+from app.core.config import get_app_settings, get_vlm_settings
 from app.core.logging_config import configurer_logging
 from app.db.session import dispose_engine, init_engine
 from app.domain.score import referentiel_est_pret
@@ -102,7 +102,7 @@ async def lifespan(app: FastAPI):
 def _verifications_dependances() -> dict[str, metriques.Verification]:
     """Vérifications des dépendances suivies par `alimendo_dependance_disponible`.
 
-    Ce sont les mêmes contrôles que `/health/detail`, plus Ollama. Le client
+    Ce sont les mêmes contrôles que `/health/detail`, plus le VLM. Le client
     de ChromaDB est synchrone : il tourne dans un thread pour ne pas bloquer
     la boucle d'événements.
     """
@@ -118,13 +118,13 @@ def _verifications_dependances() -> dict[str, metriques.Verification]:
     async def index_vectoriel() -> bool:
         return await asyncio.to_thread(chroma_service.est_disponible)
 
-    async def ollama() -> bool:
-        return await metriques.ollama_repond(get_ollama_settings().base_url)
+    async def vlm() -> bool:
+        return await metriques.vlm_repond(get_vlm_settings().base_url)
 
     return {
         "base_de_donnees": base_de_donnees,
         "index_vectoriel": index_vectoriel,
-        "ollama": ollama,
+        "vlm": vlm,
     }
 
 

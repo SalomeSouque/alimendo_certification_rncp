@@ -1,17 +1,22 @@
-"""Reconnaissance d'aliment par photo via le VLM (Qwen3-VL servi par Ollama).
+"""Reconnaissance d'aliment par photo via le VLM (Qwen3.5-0.8B servi par llama-server).
 
 Chaîne :
 
 1. l'image est vérifiée, redressée, débarrassée de ses métadonnées (EXIF, GPS)
    et réduite à `VLM_IMAGE_MAX_PX` de côté, puis réencodée en JPEG ;
-2. elle est envoyée à Ollama avec un schéma JSON imposé (sorties structurées) :
-   le modèle classe d'abord la photo (`contenu`), puis nomme l'aliment (`label`) ;
-3. seul un `aliment_unique`, nommé, au-dessus du seuil de confiance, est
-   rapproché d'un aliment CIQUAL par la recherche existante ;
+2. elle est envoyée à llama-server (API compatible OpenAI) avec un schéma JSON
+   imposé : le modèle dit d'abord s'il voit un aliment (`contenu`), puis le
+   nomme (`label`) ;
+3. seul un `aliment`, nommé, au-dessus du seuil de confiance, est rapproché
+   d'un aliment CIQUAL par la recherche existante ;
 4. le score est calculé par le service de score existant ;
 5. l'inférence est journalisée dans `log_vlm`, sans jamais stocker l'image.
 
-Paramétrage et mesures qui le justifient : `docs/services/ollama.md`.
+Le serveur n'a qu'un CPU : une photo prend environ 16 s. Au-delà de
+`VLM_REQUETES_MAX` photos en cours, la suivante est refusée tout de suite
+(`VLMOccupeError`) plutôt que d'attendre jusqu'au délai d'attente.
+
+Paramétrage et mesures qui le justifient : `docs/services/vlm.md`.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import httpx
@@ -31,7 +37,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import metriques
-from app.core.config import get_ollama_settings
+from app.core.config import get_vlm_settings
 from app.core.disclaimers import (
     CITATION_SOURCE_COURTE,
     DISCLAIMER_SCORE,
@@ -48,41 +54,45 @@ logger = logging.getLogger(__name__)
 
 
 class VLMIndisponibleError(RuntimeError):
-    """Levée quand Ollama est injoignable, trop lent ou répond en erreur."""
+    """Levée quand le VLM est injoignable, trop lent ou répond en erreur."""
+
+
+class VLMOccupeError(RuntimeError):
+    """Levée quand `VLM_REQUETES_MAX` photos sont déjà en cours d'analyse."""
 
 
 class ImageInvalideError(ValueError):
     """Levée quand le fichier reçu n'est pas une image lisible."""
 
 
-# Classement de la photo imposé au modèle (champ `contenu`).
-CONTENU_ALIMENT_UNIQUE = "aliment_unique"
-CONTENU_PLUSIEURS_ALIMENTS = "plusieurs_aliments"
-CONTENU_PLAT_PREPARE = "plat_prepare"
+# Ce que le modèle voit sur la photo (champ `contenu`). Sur une assiette ou un
+# assortiment, nommer l'aliment principal visible est la réponse attendue.
+CONTENU_ALIMENT = "aliment"
 CONTENU_AUCUN_ALIMENT = "aucun_aliment"
-CONTENUS_VALIDES: tuple[str, ...] = (
-    CONTENU_ALIMENT_UNIQUE,
-    CONTENU_PLUSIEURS_ALIMENTS,
-    CONTENU_PLAT_PREPARE,
-    CONTENU_AUCUN_ALIMENT,
-)
+CONTENUS_VALIDES: tuple[str, ...] = (CONTENU_ALIMENT, CONTENU_AUCUN_ALIMENT)
 
-# Prompt v2, validé sur le jeu de photos de contrôle (ollama.md § 8). La v1
-# (label + confiance seuls) nommait un assortiment de légumes et un plat cuisiné
-# avec 0,95 de confiance : la v2 fait d'abord classer la photo.
 PROMPT_SYSTEME = (
     "Tu identifies un aliment brut sur une photo, pour une application de nutrition. "
     "Tu réponds uniquement avec l'objet JSON demandé, sans aucun autre texte."
 )
 
-PROMPT_UTILISATEUR = """Décris le contenu de cette photo selon ces règles.
-- contenu : choisis exactement une valeur.
-  "aliment_unique" : un seul aliment brut, ou plusieurs exemplaires du même aliment (trois pommes, une grappe de raisin).
-  "plusieurs_aliments" : des aliments bruts différents, sans qu'un seul occupe l'essentiel de la photo.
-  "plat_prepare" : un plat cuisiné, une assiette composée, un produit transformé.
-  "aucun_aliment" : pas d'aliment visible.
-- label : si contenu vaut "aliment_unique", nom générique de l'aliment en français, au singulier, en minuscules, sans marque ni préparation (exemples : "tomate", "pomme", "brocoli", "saumon", "lentille"). Sinon, chaîne vide "".
-- confidence : ta confiance dans ta réponse, entre 0 et 1."""
+# Prompt v7, validé sur les 8 photos de contrôle avec Qwen3.5-0.8B sur le CPU du
+# serveur (docs/services/vlm.md). Un petit modèle est sensible au moindre détail :
+# corriger 4 fautes d'orthographe a changé une réponse. Toute modification,
+# espaces compris (il y en a une en fin de première ligne), se rejoue sur le jeu
+# de contrôle. Les lignes sont écrites une par une pour que ces espaces se voient.
+PROMPT_UTILISATEUR = (
+    "Réponds uniquement en français. Détecte sur l'image les aliments quand il y en a "
+    "et remplis les champs suivants en fonction : \n"
+    "- `contenu` : Si l'image montre au moins un aliment de façon explicite choisis "
+    "`aliment`. Si tu n'identifies aucun aliment comestible clair sur l'image choisis "
+    "`aucun_aliment`.\n"
+    "- `label` : Si l'image contient au moins un aliment, note son nom français, au "
+    "singulier, et en minuscules. Si aucun aliment n'est présent, laisse une chaîne "
+    'vide : "".\n'
+    "- `confiance` : inscris ta confiance dans ta réponse, entre 0 et 1.\n"
+    "Chaque réponse est obligatoirement en français."
+)
 
 # Schéma imposé à la génération. L'ordre des propriétés compte : le modèle
 # écrit `contenu` avant `label`.
@@ -91,10 +101,15 @@ SCHEMA_REPONSE: dict[str, object] = {
     "properties": {
         "contenu": {"type": "string", "enum": list(CONTENUS_VALIDES)},
         "label": {"type": "string"},
-        "confidence": {"type": "number"},
+        "confiance": {"type": "number"},
     },
-    "required": ["contenu", "label", "confidence"],
+    "required": ["contenu", "label", "confiance"],
 }
+
+# Réglages de la requête testés sur le serveur. La réponse attendue tient en
+# une trentaine de tokens : 200 laisse de la marge sans laisser le modèle divaguer.
+TEMPERATURE = 0
+MAX_TOKENS_REPONSE = 200
 
 # Qualité du JPEG réencodé : bon compromis netteté / poids pour le VLM.
 QUALITE_JPEG = 90
@@ -103,20 +118,10 @@ QUALITE_JPEG = 90
 NOMBRE_CANDIDATS = 20
 
 # Messages affichés quand aucun score ne peut être proposé.
-MESSAGES_NON_RECONNU: dict[str, str] = {
-    CONTENU_PLUSIEURS_ALIMENTS: (
-        "Plusieurs aliments sont visibles sur la photo. Photographiez un seul "
-        "aliment, ou utilisez la recherche par nom."
-    ),
-    CONTENU_PLAT_PREPARE: (
-        "Cette photo semble montrer un plat préparé. La reconnaissance photo "
-        "fonctionne avec un aliment brut : utilisez la recherche par nom."
-    ),
-    CONTENU_AUCUN_ALIMENT: (
-        "Aucun aliment n'a été reconnu sur cette photo. Essayez avec une photo "
-        "plus nette, ou utilisez la recherche par nom."
-    ),
-}
+MESSAGE_AUCUN_ALIMENT = (
+    "Aucun aliment n'a été reconnu sur cette photo. Essayez avec une photo "
+    "plus nette, ou utilisez la recherche par nom."
+)
 MESSAGE_INCERTAIN = (
     "L'aliment n'a pas pu être identifié avec assez de certitude. Essayez avec "
     "une autre photo, ou utilisez la recherche par nom."
@@ -184,8 +189,9 @@ def _latence_ms(debut: float) -> int:
 def analyser_reponse(texte: str) -> ReponseVLM | None:
     """Valide la sortie JSON du modèle.
 
-    Le schéma imposé à Ollama rend une sortie invalide très improbable, mais
-    on ne fait jamais confiance à une sortie de modèle sans la vérifier.
+    Le schéma imposé à llama-server rend une sortie invalide très improbable
+    (sauf réponse coupée par `max_tokens`), mais on ne fait jamais confiance
+    à une sortie de modèle sans la vérifier.
 
     Returns:
         La réponse validée, ou None si elle est inexploitable.
@@ -199,7 +205,7 @@ def analyser_reponse(texte: str) -> ReponseVLM | None:
 
     contenu = donnees.get("contenu")
     label = donnees.get("label")
-    confiance = donnees.get("confidence")
+    confiance = donnees.get("confiance")
     if contenu not in CONTENUS_VALIDES or not isinstance(label, str):
         return None
     # bool est un sous-type de int en Python : on l'écarte explicitement.
@@ -218,41 +224,51 @@ async def _appeler_vlm(image_jpeg: bytes) -> ReponseVLM | None:
         d'inexploitable.
 
     Raises:
-        VLMIndisponibleError: si Ollama est injoignable, dépasse le délai
-            d'attente ou répond avec un code d'erreur.
+        VLMIndisponibleError: si llama-server est injoignable, dépasse le
+            délai d'attente ou répond avec un code d'erreur.
     """
-    settings = get_ollama_settings()
+    settings = get_vlm_settings()
+    image_data_url = "data:image/jpeg;base64," + base64.b64encode(image_jpeg).decode("ascii")
     charge_utile = {
-        "model": settings.model,
-        "stream": False,
-        "format": SCHEMA_REPONSE,
-        "options": {"temperature": 0, "num_ctx": settings.num_ctx},
         "messages": [
             {"role": "system", "content": PROMPT_SYSTEME},
             {
                 "role": "user",
-                "content": PROMPT_UTILISATEUR,
-                "images": [base64.b64encode(image_jpeg).decode("ascii")],
+                "content": [
+                    {"type": "text", "text": PROMPT_UTILISATEUR},
+                    {"type": "image_url", "image_url": {"url": image_data_url}},
+                ],
             },
         ],
+        "temperature": TEMPERATURE,
+        "max_tokens": MAX_TOKENS_REPONSE,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "photo", "schema": SCHEMA_REPONSE},
+        },
+        # Qwen3.5 « réfléchit » par défaut avant de répondre : des centaines de
+        # tokens en plus, soit des dizaines de secondes sur ce CPU.
+        "chat_template_kwargs": {"enable_thinking": False},
     }
 
     # Monitorage du service (C8) : une ligne de log par appel. Jamais l'image.
     debut = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=settings.timeout_seconds) as client:
-            reponse = await client.post(f"{settings.base_url}/api/chat", json=charge_utile)
+            reponse = await client.post(
+                f"{settings.base_url}/v1/chat/completions", json=charge_utile
+            )
             reponse.raise_for_status()
     except httpx.HTTPStatusError as exc:
         logger.error(
-            "appel ollama en échec : statut=%s latence_ms=%d",
+            "appel vlm en échec : statut=%s latence_ms=%d",
             exc.response.status_code,
             _latence_ms(debut),
         )
         raise VLMIndisponibleError("Le service de reconnaissance photo a répondu en erreur.") from exc
     except httpx.HTTPError as exc:
         logger.error(
-            "appel ollama en échec : erreur_reseau=%s latence_ms=%d",
+            "appel vlm en échec : erreur_reseau=%s latence_ms=%d",
             type(exc).__name__,
             _latence_ms(debut),
         )
@@ -263,24 +279,49 @@ async def _appeler_vlm(image_jpeg: bytes) -> ReponseVLM | None:
 
     try:
         donnees = reponse.json()
-        texte = donnees["message"]["content"]
-    except (ValueError, KeyError, TypeError):
-        logger.error("réponse Ollama inattendue : corps illisible ou sans message.content")
+        texte = donnees["choices"][0]["message"]["content"]
+        usage = donnees.get("usage") or {}
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        logger.error("réponse du VLM inattendue : corps illisible ou sans choices[0].message.content")
         return None
 
     resultat = analyser_reponse(texte)
     logger.info(
-        "appel ollama : statut=%s modele=%s latence_ms=%d tokens_entree=%s tokens_sortie=%s "
+        "appel vlm : statut=%s modele=%s latence_ms=%d tokens_entree=%s tokens_sortie=%s "
         "contenu=%s json_valide=%s",
         reponse.status_code,
-        donnees.get("model", settings.model),
+        donnees.get("model"),
         _latence_ms(debut),
-        donnees.get("prompt_eval_count"),
-        donnees.get("eval_count"),
+        usage.get("prompt_tokens"),
+        usage.get("completion_tokens"),
         resultat.contenu if resultat else None,
         resultat is not None,
     )
     return resultat
+
+
+# Photos en cours d'analyse. L'API tourne dans un seul processus uvicorn, avec
+# une seule boucle asyncio : lire puis incrémenter le compteur sans `await`
+# entre les deux ne peut pas être interrompu par une autre requête.
+_analyses_en_cours = 0
+
+
+@contextmanager
+def _place_reservee(maximum: int) -> Iterator[None]:
+    """Réserve une place auprès du VLM pendant l'analyse d'une photo.
+
+    Raises:
+        VLMOccupeError: si `maximum` photos sont déjà en cours d'analyse.
+    """
+    global _analyses_en_cours
+    if _analyses_en_cours >= maximum:
+        logger.warning("photo refusée : vlm occupé, analyses_en_cours=%d", _analyses_en_cours)
+        raise VLMOccupeError("Le service de reconnaissance photo est occupé.")
+    _analyses_en_cours += 1
+    try:
+        yield
+    finally:
+        _analyses_en_cours -= 1
 
 
 # Étape 3 : rapprochement CIQUAL
@@ -389,13 +430,17 @@ async def analyser_image(session: AsyncSession, image: bytes) -> VisionResponse:
     Raises:
         ImageInvalideError: si le fichier n'est pas une image lisible. Rien
             n'est envoyé au VLM, rien n'est journalisé.
-        VLMIndisponibleError: si Ollama ne répond pas. L'échec est journalisé.
+        VLMOccupeError: si trop de photos sont déjà en cours d'analyse. Rien
+            n'est envoyé au VLM, rien n'est journalisé : ce n'est pas une
+            inférence (le 503 reste visible dans les métriques HTTP).
+        VLMIndisponibleError: si le VLM ne répond pas. L'échec est journalisé.
     """
-    settings = get_ollama_settings()
+    settings = get_vlm_settings()
     image_jpeg = preparer_image(image, settings.image_max_px)
 
     try:
-        reponse = await _appeler_vlm(image_jpeg)
+        with _place_reservee(settings.requetes_max):
+            reponse = await _appeler_vlm(image_jpeg)
     except VLMIndisponibleError:
         await _journaliser(
             session,
@@ -406,18 +451,18 @@ async def analyser_image(session: AsyncSession, image: bytes) -> VisionResponse:
         )
         raise
 
-    # Réponse inexploitable, photo sans aliment unique, ou modèle trop incertain.
+    # Réponse inexploitable, photo sans aliment, ou modèle trop incertain.
     if reponse is None:
         await _journaliser(session, statut=STATUT_ECHEC, reponse=None, id_aliment=None)
         return VisionResponse(statut=STATUT_ECHEC, message=MESSAGE_INCERTAIN)
 
-    if reponse.contenu != CONTENU_ALIMENT_UNIQUE:
+    if reponse.contenu != CONTENU_ALIMENT:
         await _journaliser(session, statut=STATUT_ECHEC, reponse=reponse, id_aliment=None)
         return VisionResponse(
             statut=STATUT_ECHEC,
             contenu=reponse.contenu,
             score_confiance=reponse.confiance,
-            message=MESSAGES_NON_RECONNU[reponse.contenu],
+            message=MESSAGE_AUCUN_ALIMENT,
         )
 
     if not reponse.label or reponse.confiance < settings.confidence_threshold:
