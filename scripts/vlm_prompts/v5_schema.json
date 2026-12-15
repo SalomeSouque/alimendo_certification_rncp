@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "contenu": {
+      "type": "string",
+      "enum": ["aliment_unique", "aucun_aliment"]
+    },
+    "label": {"type": "string"},
+    "confidence": {"type": "number"}
+  },
+  "required": ["contenu", "label", "confidence"]
+}

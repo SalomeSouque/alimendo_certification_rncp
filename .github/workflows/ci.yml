@@ -1,0 +1,118 @@
+name: CI
+
+# Quand la pipeline se déclenche
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+ # CI FRONTEND ----
+  frontend:
+    name: Frontend (lint, test, build)
+    runs-on: ubuntu-latest
+
+    # Toutes les commandes s'exécutent depuis frontend/
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      # 1. Récupère ton code sur la machine GitHub
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      # 2. Installe Node (même version que toi)
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # 3. Installe les dépendances de façon reproductible
+      - name: Installer les dépendances
+        run: npm ci
+
+      # 4. Lint
+      - name: Lint
+        run: npm run lint
+
+      # 5. Tests
+      - name: Tests
+        run: npm run test
+
+      # 6. Build
+      - name: Build
+        run: npm run build
+
+ # CI BACKEND ----
+  # Tourne en prallèle (GitHub Actions exécute les jobs d'un même workflow en parallèle par défaut)
+  # Aucun service PostgreSQL nécessaire (tests métier pur) = CI rapide et fiable.
+
+  backend:
+    name: Backend (lint, tests)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      # 1. Récupère le code
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      # 2. Installe uv + `enable-cache` met en cache les paquets téléchargés entre deux exécutions
+      - name: Installer uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      # 3. Installe Python (version pyproject.toml)
+      - name: Installer Python
+        run: uv python install
+
+      # 4. Installe les dépendances du projet + le groupe dev (ruff, pytest).
+      #    `--frozen` si uv.lock versionné = installation reproductible
+      - name: Installer les dépendances
+        run: uv sync --group dev
+
+      # 5. Lint 
+      - name: Lint (ruff)
+        run: uv run ruff check app tests ml
+
+      # 6. Tests 
+      - name: Tests (pytest)
+        env:
+          POSTGRES_USER: alimendo_ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: alimendo_ci
+          JWT_SECRET_KEY: cle-de-test-ci-sans-valeur-en-production
+          MISTRAL_API_KEY: cle-factice-ci
+          BCRYPT_ROUNDS: "4"
+        # --cov : mesure la couverture de app/ et ml/ (sources dans pyproject.toml).
+        # Les tests de tests/ml/ rejouent l'entraînement du classifieur (moins d'une seconde).
+        run: uv run pytest tests -q --cov --cov-report=term
+
+      # 7. Couverture du code d'entraînement : objectif 90 % (docs/tests_ml.md § 5).
+      - name: Couverture du classifieur (objectif 90 %)
+        run: uv run coverage report --include="ml/*" --fail-under=90
+
+
+ # CD : IMAGES DOCKER ----
+  # Ne démarre que si les deux jobs précédents ont réussi (needs), et seulement sur
+  # un push : une pull request teste le code mais ne publie rien.
+  images:
+    name: Images Docker et livraison (CD)
+    needs: [frontend, backend]
+    if: github.event_name == 'push'
+    # Un workflow appelé ne peut pas avoir plus de droits que le job qui l'appelle :
+    # pull-requests: write est nécessaire au job de livraison de cd.yml.
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: write
+    uses: ./.github/workflows/cd.yml

@@ -1,0 +1,40 @@
+[project]
+name = "alimendo-certification-rncp"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.20.0",
+    "bcrypt>=5.0.0",
+    "chromadb>=1.5.9",
+    "fastapi>=0.141.1",
+    "httpx>=0.28.1",
+    "psycopg[binary]>=3.3.5",
+    "pydantic[email]>=2.13.5",
+    "pyjwt>=2.14.0",
+    "python-dotenv>=1.2.3",
+    "python-multipart>=0.0.32",
+    "sqlalchemy[asyncio]>=2.0.54",
+    "uvicorn>=0.52.4",
+]
+
+[dependency-groups]
+data = [
+    "numpy>=2.5.3",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.6",
+    "requests>=2.34.2",
+    "xlrd>=2.0.2",
+]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.16.6",
+]
+ingestion = [
+    "chromadb==1.5.9",
+    "langchain-text-splitters>=1.1.2",
+    "pdfplumber>=0.11.10",
+    "pypdf>=6.18.0",
+    "requests>=2.34.2",
+    "sentence-transformers>=6.0.1",
+    "trafilatura>=2.2.0",
+]

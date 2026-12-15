@@ -1,0 +1,53 @@
+[project]
+name = "alimendo-backend"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.141.1",
+    "uvicorn>=0.52.4",
+    "sqlalchemy[asyncio]>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.3.5",
+    "pydantic[email]>=2.0",
+    "pyjwt>=2.8",
+    "bcrypt>=4.1",
+    "python-multipart>=0.0.9",
+    "python-dotenv>=1.2.3",
+    "httpx>=0.28.1",
+    "chromadb>=1.5.9",
+    "sentence-transformers>=6.0.1",
+    "scikit-learn==1.9.0",
+    "pillow>=13.0.0",
+    "prometheus-fastapi-instrumentator>=8.1.0",
+    "prometheus-client>=0.26.0",
+    # Dépendance de sentence-transformers, déclarée ici pour pouvoir choisir sa source
+    # (tool.uv.sources ne s'applique qu'aux dépendances directes).
+    "torch>=2.14.1",
+]
+
+# torch en version CPU : le serveur n'a pas de GPU. Sans cette source, uv.lock embarque
+# la version CUDA (plus de 40 paquets nvidia-*, plusieurs Go) dans l'image et dans la CI.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+# explicit : cet index ne sert qu'aux paquets qui le désignent ci-dessous, tout le reste
+# vient de PyPI.
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.16.6",
+]
+[tool.coverage.run]
+source = ["app", "ml"]
+# Scripts de schéma exécutés par Alembic contre une vraie base : voir docs/tests_api.md § 6.
+omit = ["app/migrations/*"]
+
+[tool.coverage.report]
+show_missing = true

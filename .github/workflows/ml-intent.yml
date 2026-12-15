@@ -1,0 +1,102 @@
+name: ML intent (classifieur)
+
+# Chaîne de livraison continue du classifieur d'intention du chatbot (C13).
+# Documentation : docs/ci_ml.md
+#
+# Une PR qui touche les données, le code d'entraînement, le filet de sécurité,
+# les tests ML ou le modèle livré déclenche, dans l'ordre :
+#   1. validation des données   2. entraînement   3. rapport d'évaluation
+#   4. rapport publié sur la PR 5. modèle réentraîné en artefact
+#   6. validation du modèle (barrière : seuils + cohérence avec le modèle commité)
+# Le rapport passe AVANT la barrière : il est publié même quand la PR est bloquée.
+# La livraison, c'est la PR elle-même, qui contient le nouveau .pkl et son meta.json.
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "backend/ml/**"
+      - "backend/app/ml/**"
+      - "backend/app/services/intent_safety_net.py"
+      - "backend/tests/ml/**"
+      - ".github/workflows/ml-intent.yml"
+
+permissions:
+  contents: read
+  pull-requests: write # publier le rapport en commentaire de la PR
+
+jobs:
+  ml-intent:
+    name: Classifieur (données, entraînement, rapport, validation)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    # Mêmes valeurs factices que ci.yml : tests/conftest.py importe l'application,
+    # qui lit sa configuration au chargement. Aucune n'est un vrai secret.
+    env:
+      POSTGRES_USER: alimendo_ci
+      POSTGRES_PASSWORD: ci
+      POSTGRES_DB: alimendo_ci
+      JWT_SECRET_KEY: cle-de-test-ci-sans-valeur-en-production
+      MISTRAL_API_KEY: cle-factice-ci
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      - name: Installer uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Installer Python
+        run: uv python install
+
+      - name: Installer les dépendances
+        run: uv sync --group dev
+
+      # 1. Un dataset mal formé ne fait pas planter l'entraînement : il dégrade
+      #    le modèle en silence. On l'arrête ici, avant d'entraîner.
+      - name: 1. Validation des données
+        run: uv run pytest tests/ml/test_donnees_intention.py -q
+
+      # 2. Réentraîne à partir des CSV du dépôt, dans un dossier à part :
+      #    le modèle commité dans app/ml/ n'est pas touché.
+      - name: 2. Entraînement
+        run: uv run python -m ml.train_intent_classifier --sortie artefacts
+
+      # 3. Compare le modèle réentraîné au modèle en place sur la branche cible.
+      #    Première livraison (pas de modèle sur la cible) : rapport sans comparaison.
+      - name: 3. Rapport d'évaluation
+        run: |
+          git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
+          git show "origin/$GITHUB_BASE_REF:backend/app/ml/intent_classifier_meta.json" \
+            > "$RUNNER_TEMP/reference_meta.json" || rm -f "$RUNNER_TEMP/reference_meta.json"
+          uv run python -m ml.rapport_evaluation \
+            --nouveau artefacts/intent_classifier_meta.json \
+            --reference "$RUNNER_TEMP/reference_meta.json" \
+            --sortie artefacts/rapport.md
+
+      # 4. Le rapport est joint à la livraison : la relectrice le lit dans la PR.
+      - name: 4. Publier le rapport sur la PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file artefacts/rapport.md
+
+      # 5. Le modèle réentraîné, téléchargeable depuis la page de l'exécution :
+      #    il suffit de le copier dans backend/app/ml/ et de le commiter.
+      - name: 5. Modèle réentraîné en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: classifieur-intention
+          path: backend/artefacts/
+
+      # 6. Barrière : seuils de rappel (détresse = 1,00, restriction >= 0,50) et
+      #    modèle commité identique au modèle réentraîné. Rouge = PR bloquée.
+      - name: 6. Validation du modèle
+        run: uv run pytest tests/ml/test_modele_intention.py -q

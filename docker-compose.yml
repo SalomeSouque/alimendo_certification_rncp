@@ -1,0 +1,138 @@
+name: alimendo
+
+services:
+  db: 
+    image: postgres:17-alpine
+    env_file: 
+      - .env
+    ports: 
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432" 
+    volumes: 
+      - pgdata:/var/lib/postgresql/data 
+    healthcheck:
+     test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+     interval: 10s 
+     timeout: 5s
+     retries: 5
+  chromadb: 
+    image: chromadb/chroma:1.5.9
+    environment:
+      IS_PERSISTENT: "TRUE"
+      ANONYMIZED_TELEMETRY: "FALSE"
+    ports: 
+      - "127.0.0.1:${CHROMADB_PORT:-8001}:8000" 
+    volumes: 
+      - chroma_data:/data
+
+  # VLM de reconnaissance photo : Qwen3.5-0.8B servi par llama-server (llama.cpp),
+  # sur CPU, avec les réglages mesurés sur le serveur (docs/services/vlm.md).
+  # Image épinglée par son empreinte : le tag `server` change tous les jours.
+  # Les deux fichiers du modèle sont posés à la main dans VLM_MODELES_DIR.
+  vlm:
+    profiles: ["ai"]
+    image: ghcr.io/ggml-org/llama.cpp@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b
+    ports:
+      - "127.0.0.1:${VLM_PORT:-8080}:8080"
+    volumes:
+      - ${VLM_MODELES_DIR:-./modeles/vlm}:/modeles:ro
+    # Cœurs réservés (et non plafonnés) : un plafond --cpus avec trop de threads
+    # effondre la vitesse. -t doit valoir le nombre de cœurs de VLM_CPUSET.
+    cpuset: "${VLM_CPUSET:-0-7}"
+    mem_limit: ${VLM_MEMOIRE:-6g}
+    memswap_limit: ${VLM_MEMOIRE:-6g}
+    command:
+      - -m
+      - /modeles/Qwen3.5-0.8B-Q8_0.gguf
+      - --mmproj
+      - /modeles/mmproj-BF16.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -t
+      - "${VLM_THREADS:-8}"
+      - -c
+      - "4096"
+      - --jinja
+      # Une photo à la fois : la suivante attend son tour au lieu de partager les cœurs.
+      - --parallel
+      - "1"
+      # Plafond de tokens par image : c'est ce réglage qui ramène une photo
+      # de ~8 min (Ollama, ~1 300 tokens imposés) à ~16 s.
+      - --image-min-tokens
+      - "64"
+      - --image-max-tokens
+      - "256"
+    healthcheck:
+      # /health répond 503 tant que le modèle se charge.
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - api
+  
+  api:
+    profiles: ["app"]
+    build: ./backend 
+    ports:
+      - "127.0.0.1:${FASTAPI_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      chromadb:
+        condition: service_started
+    env_file:
+      - .env
+
+  # Monitorage (docs/monitoring.md) : docker compose --profile app --profile monitoring up
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.15.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Durée inscrite au registre des traitements (journaux techniques).
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # En local, Grafana demande de changer ce mot de passe à la première connexion.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3001}
+      # Lu par le point de contact Discord (provisioning/alerting/alertes.yml).
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
+  chroma_data:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,27 @@
+/* Score page wrapper and loading / error states. Mobile-first. */
+.aliment-wrap { width: 100%; max-width: 1084px; margin: 0 auto; padding: 24px 16px 80px; }
+.aliment-back { margin-bottom: 16px; }
+
+.aliment-state { max-width: 520px; margin: 48px auto; text-align: center; color: var(--muted); }
+.aliment-state p { margin: 12px 0 24px; font-size: 16px; line-height: 1.5; }
+.aliment-state-icon { width: 72px; height: 72px; margin: 0 auto 16px; display: block; }
+.aliment-state-title { font-size: 24px; color: var(--ink); }
+.aliment-state .spinner {
+  width: 40px; height: 40px; margin: 0 auto;
+  border: 4px solid var(--green-soft);
+  border-top-color: var(--green);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aliment-state .spinner { animation: aliment-spin 0.9s linear infinite; }
+}
+@keyframes aliment-spin { to { transform: rotate(360deg); } }
+
+@media (min-width: 900px) {
+  .aliment-wrap { padding-top: 64px; }
+}
+@media (max-width: 767px) {
+  .aliment-wrap { padding: 16px 20px 40px; }
+  .aliment-back { margin-bottom: 18px; }
+  .aliment-back .btn-back { margin-top: 0; }
+}

@@ -1,0 +1,8 @@
+Décris le contenu de cette photo selon ces règles.
+- contenu : choisis exactement une valeur.
+  "aliment_unique" : un seul aliment brut, ou plusieurs exemplaires du même aliment.
+  "plusieurs_aliments" : des aliments bruts différents.
+  "plat_prepare" : un plat cuisiné, une assiette composée, un produit transformé.
+  "aucun_aliment" : aucun aliment visible (un objet, une personne, un paysage).
+- label : si contenu vaut "aliment_unique", le nom de l'aliment que tu vois sur la photo, en français, au singulier, en minuscules. Sinon, chaîne vide "".
+- confidence : ta confiance dans ta réponse, entre 0 et 1.

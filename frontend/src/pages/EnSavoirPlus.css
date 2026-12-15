@@ -1,0 +1,82 @@
+.savoir-main { padding: 84px 0 120px; }
+.savoir-col { width: min(800px, calc(100% - 40px)); margin: 0 auto; }
+
+.savoir-title {
+  font-family: 'Bagel Fat One', system-ui, cursive;
+  font-weight: 400;
+  font-size: 52px;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+.savoir-subtitle { font-size: 19px; color: var(--muted); margin-bottom: 34px; }
+
+.accordion {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 14px 40px rgba(30, 36, 35, 0.06);
+  overflow: hidden;
+  margin-top: 60px;
+}
+.acc-item { border-top: 1px solid var(--border); }
+.acc-item:first-child { border-top: none; }
+
+.acc-item > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 26px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.acc-item > summary::-webkit-details-marker { display: none; }
+.acc-item > summary .chev {
+  width: 16px; height: 16px; flex: none;
+  transition: transform .2s ease;
+}
+.acc-item[open] > summary .chev { transform: rotate(180deg); }
+
+.acc-body {
+  padding: 0 26px 26px;
+  font-size: 16px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+/* Desktop line, drawn as on the maquette (1728 px wide: 1935 px, 69 px off the left
+   edge). Below 1728 px it keeps that size and stays centred like the text column, so
+   it goes around the title the same way on every laptop; above, it grows with the
+   screen so that its ends stay off screen. Top in px: opening an accordion makes the
+   page taller and must not move the line. */
+.wave-savoir { top: 59px; left: min(-4%, calc(50% - 933px)); width: max(112%, 1935px); }
+.link-ressource {
+  display: inline-block;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--green);
+  font-style: italic
+}
+/* Spacing between paragraphs and blocks (was an inline style). */
+.acc-body > * + * { margin-top: 10px; }
+
+/* Score scale: value in bold, meaning beside it. */
+.score-levels > div { display: grid; grid-template-columns: 34px 1fr; gap: 0 8px; padding: 2px 0; }
+.score-levels dt { font-weight: 600; color: var(--ink); }
+.score-levels dd { margin: 0; }
+
+/* Phones (maquette M6): left-aligned title, full-width accordion, 20 px margins. */
+@media (max-width: 767px) {
+  .wave-savoir { top: -39px; left: calc(50% - 531px); width: 770px; }
+  .savoir-main { padding: 120px 0 64px; }
+  .savoir-col { width: auto; margin: 0 20px; }
+  .savoir-title { font-size: 31px; margin-bottom: 10px; }
+  .savoir-subtitle { font-size: 16px; line-height: 1.5; max-width: 240px; margin-bottom: 0; }
+  .accordion { margin-top: 32px; border-radius: 12px; }
+  .acc-item > summary { min-height: 58px; padding: 12px 16px; font-size: 15px; }
+  .acc-body { padding: 0 16px 24px; font-size: 15px; line-height: 1.55; color: var(--ink); }
+}

@@ -1,0 +1,4 @@
+# Données du classifieur : jamais de conversion des fins de ligne, sinon
+# l'empreinte sha256 inscrite dans intent_classifier_meta.json changerait
+# selon le système de la personne qui clone le dépôt.
+backend/ml/data/*.csv -text
