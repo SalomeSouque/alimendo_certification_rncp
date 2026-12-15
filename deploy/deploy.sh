@@ -81,7 +81,10 @@ else
 fi
 
 echo "==> Migrations"
-"${COMPOSE[@]}" exec -T api uv run alembic upgrade head
+# alembic directement, sans `uv run` : uv resynchronisait un environnement à chaque
+# déploiement (138 paquets réinstallés). alembic est dans le PATH des images récentes
+# (/opt/venv) comme des plus anciennes (installation système) : le retour arrière marche.
+"${COMPOSE[@]}" exec -T api alembic upgrade head
 
 echo "==> Attente du healthcheck de l'API (90 s max)"
 API_ID="$("${COMPOSE[@]}" ps -q api)"
