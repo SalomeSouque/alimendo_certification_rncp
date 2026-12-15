@@ -20,7 +20,22 @@ dependencies = [
     "pillow>=13.0.0",
     "prometheus-fastapi-instrumentator>=8.1.0",
     "prometheus-client>=0.26.0",
+    # Dépendance de sentence-transformers, déclarée ici pour pouvoir choisir sa source
+    # (tool.uv.sources ne s'applique qu'aux dépendances directes).
+    "torch>=2.14.1",
 ]
+
+# torch en version CPU : le serveur n'a pas de GPU. Sans cette source, uv.lock embarque
+# la version CUDA (plus de 40 paquets nvidia-*, plusieurs Go) dans l'image et dans la CI.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+# explicit : cet index ne sert qu'aux paquets qui le désignent ci-dessous, tout le reste
+# vient de PyPI.
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
 
 [dependency-groups]
 dev = [
