@@ -1,14 +1,23 @@
-name: CD (images Docker)
+name: CD (images Docker et livraison)
 
+# Livraison continue (C19). Documentation : docs/cd.md.
+#
 # Workflow réutilisable, appelé par ci.yml UNIQUEMENT quand le lint et les tests
 # sont passés, et seulement sur un push (jamais sur une pull request).
 # Pourquoi pas `on: workflow_run` ? Ce déclencheur ne lit que la version du fichier
 # présente sur la branche par défaut (main), qui ne contient pas encore ce workflow.
 #
-# Produit, pour chaque commit poussé sur develop ou main :
-#   ghcr.io/salomesouque/alimendo-api:sha-<7 caractères>       + :<branche>
-#   ghcr.io/salomesouque/alimendo-frontend:sha-<7 caractères>  + :<branche>
-# Le tag sha-xxxxxxx est immuable : c'est lui qu'on déploie et vers lequel on revient.
+# 1. Packaging (job build-push), pour chaque commit poussé sur develop ou main :
+#      ghcr.io/salomesouque/alimendo-api:sha-<7 caractères>       + :<branche>
+#      ghcr.io/salomesouque/alimendo-frontend:sha-<7 caractères>  + :<branche>
+#    Le tag sha-xxxxxxx est immuable : c'est lui qu'on déploie et vers lequel on revient.
+# 2. Livraison (job delivery-pr), sur develop seulement, une fois les deux images
+#    publiées : ouvre la PR develop -> main, ou met à jour sa description si elle est
+#    déjà ouverte. La fusionner = accepter cette version. Le déploiement sur le serveur
+#    reste manuel (docs/deploiement.md § 5).
+#
+# Prérequis GitHub (une fois) : Settings > Actions > General > Workflow permissions >
+# cocher « Allow GitHub Actions to create and approve pull requests ».
 #
 # Prérequis GitHub : variable de dépôt VITE_API_URL (Settings > Secrets and variables >
 # Actions > Variables), par exemple https://ton-domaine.fr/api
@@ -71,3 +80,77 @@ jobs:
           # Cache GitHub Actions : l'image api (torch + modèle e5) est longue à construire.
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  delivery-pr:
+    name: Livraison (PR develop → main)
+    # Après le packaging : si une des deux images a échoué, aucune PR n'est ouverte
+    # ni mise à jour (C19-CR4).
+    needs: build-push
+    # github.ref est celui du push qui a déclenché ci.yml.
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    # Deux pushs rapprochés : le second attend le premier, pour ne pas ouvrir deux PR.
+    concurrency:
+      group: delivery-pr
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      - name: Ouvrir ou mettre à jour la PR de livraison
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          REPO="$GITHUB_REPOSITORY"
+          TAG="sha-${GITHUB_SHA::7}"
+
+          # Rien à livrer si main contient déjà tout develop.
+          AVANCE="$(gh api "repos/$REPO/compare/main...develop" --jq .ahead_by)"
+          if [ "$AVANCE" -eq 0 ]; then
+            echo "develop n'a aucun commit d'avance sur main : rien à livrer." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          cat > corps_pr.md <<EOF
+          Pull request créée et mise à jour automatiquement par la chaîne de livraison
+          continue (\`.github/workflows/cd.yml\`, documentation : \`docs/cd.md\`).
+
+          ## Version livrée
+
+          | Élément | Valeur |
+          |---|---|
+          | Commit | \`$GITHUB_SHA\` |
+          | Image API | \`ghcr.io/salomesouque/alimendo-api:$TAG\` |
+          | Image frontend | \`ghcr.io/salomesouque/alimendo-frontend:$TAG\` |
+          | Commits d'avance sur main | $AVANCE |
+          | Exécution de la chaîne | $RUN_URL |
+
+          Lint, tests et build des images sont passés sur ce commit (vérifications
+          affichées ci-dessous, issues du push sur develop).
+
+          ## Avant de fusionner
+
+          - [ ] Déployer cette version sur le serveur : \`./deploy/deploy.sh $TAG\`
+          - [ ] Vérifier le site (docs/deploiement.md § 5)
+
+          Fusionner cette PR fait de cette version la version de référence sur main.
+          EOF
+
+          PR="$(gh pr list --repo "$REPO" --base main --head develop --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$PR" ]; then
+            gh pr create --repo "$REPO" --base main --head develop \
+              --title "Livraison : develop → main" --body-file corps_pr.md
+            PR="$(gh pr list --repo "$REPO" --base main --head develop --state open --json number --jq '.[0].number')"
+            ACTION="ouverte"
+          else
+            gh pr edit "$PR" --repo "$REPO" --body-file corps_pr.md
+            ACTION="mise à jour"
+          fi
+
+          echo "PR de livraison #$PR $ACTION pour $TAG : ${GITHUB_SERVER_URL}/$REPO/pull/$PR" | tee -a "$GITHUB_STEP_SUMMARY"

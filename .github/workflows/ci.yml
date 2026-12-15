@@ -106,10 +106,13 @@ jobs:
   # Ne démarre que si les deux jobs précédents ont réussi (needs), et seulement sur
   # un push : une pull request teste le code mais ne publie rien.
   images:
-    name: Images Docker (CD)
+    name: Images Docker et livraison (CD)
     needs: [frontend, backend]
     if: github.event_name == 'push'
+    # Un workflow appelé ne peut pas avoir plus de droits que le job qui l'appelle :
+    # pull-requests: write est nécessaire au job de livraison de cd.yml.
     permissions:
       contents: read
       packages: write
+      pull-requests: write
     uses: ./.github/workflows/cd.yml
