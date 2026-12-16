@@ -36,6 +36,25 @@ describe('Search (GET /search/aliments)', () => {
     expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('q')).toBe('saumon');
   });
 
+  it('"Retour" goes back to the previous page', async () => {
+    mockFetch(jsonResponse(200, { terme: 'saumon', nombre_resultats: 0, resultats: [] }));
+    const user = userEvent.setup();
+    renderAt('/analyser');
+
+    await user.type(screen.getByLabelText('Rechercher un aliment par nom'), 'saumon');
+    await user.click(screen.getByRole('button', { name: 'Rechercher' }));
+    await user.click(await screen.findByRole('link', { name: '← Retour' }));
+
+    expect(screen.getByLabelText('Rechercher un aliment par nom')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Rechercher un aliment' })).not.toBeInTheDocument();
+  });
+
+  it('opened directly: "Retour" points to the analysis choice', () => {
+    mockFetch();
+    renderAt('/recherche');
+    expect(screen.getByRole('link', { name: '← Retour' })).toHaveAttribute('href', '/analyser');
+  });
+
   it('no result: explains and suggests the barcode', async () => {
     mockFetch(jsonResponse(200, { terme: 'xyz', nombre_resultats: 0, resultats: [] }));
     renderAt('/recherche?q=xyzz');
