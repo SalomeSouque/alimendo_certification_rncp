@@ -43,12 +43,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Kept at the bottom of the screen at every width: after a long answer the field stays
+   visible without scrolling back down (recette du 16/12). */
 .chat-input-zone {
+  position: sticky;
+  bottom: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 0 24px;
+  padding: 12px 0 max(16px, env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
 }
 .chat-input {
   width: calc(100% - 32px);
@@ -88,6 +94,11 @@
 .chat-send img { width: 18px; height: 18px; }
 
 .msg-paragraph { margin-top: 10px; }
+/* Light Markdown of the answers (AnswerText) */
+.msg-heading { margin-top: 18px; font-weight: 600; color: var(--ink); }
+.msg-heading:first-child { margin-top: 0; }
+.msg-list { margin: 8px 0 0; padding-left: 22px; }
+.msg-list li + li { margin-top: 4px; }
 /* §7.7 banner */
 .chat-banner {
   width: calc(100% - 32px);
@@ -146,13 +157,7 @@
   .chat-thread { padding: 24px 20px; gap: 24px; }
   .msg-bot, .msg-user { font-size: 15px; }
   .msg-sources { font-size: 14px; }
-  .chat-input-zone {
-    position: sticky;
-    bottom: 0;
-    padding: 12px 0 max(12px, env(safe-area-inset-bottom));
-    background: var(--bg);
-    border-top: 1px solid var(--border);
-  }
+  .chat-input-zone { padding: 12px 0 max(12px, env(safe-area-inset-bottom)); }
   .chat-input { width: calc(100% - 32px); }
   .chat-privacy { margin-top: 8px; font-size: 12px; }
 }

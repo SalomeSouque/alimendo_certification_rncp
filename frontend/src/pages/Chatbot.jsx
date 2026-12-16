@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Layout from '../components/Layout.jsx';
 import AccessPending from '../components/AccessPending.jsx';
+import AnswerText from '../components/AnswerText.jsx';
 import {
   askChatbot,
   ACTION_REDIRECT_SCAN,
@@ -11,14 +12,6 @@ import {
 } from '../services/chat';
 import { CHATBOT_LONG_DISCLAIMER, CHATBOT_PRIVACY_NOTICE } from '../content/chatbotTexts';
 import './Chatbot.css';
-
-/** Splits an answer into paragraphs on blank lines. */
-function toParagraphs(text) {
-  return String(text ?? '')
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
 
 let nextId = 0;
 const newId = () => `m${nextId++}`;
@@ -35,12 +28,18 @@ export default function Chatbot() {
   const [inputError, setInputError] = useState(null);
   const [accessPending, setAccessPending] = useState(false);
   const threadEnd = useRef(null);
+  const inputZone = useRef(null);
   const inputRef = useRef(null);
   const noticeId = useId();
   const inputErrorId = useId();
 
+  // The input zone stays fixed at the bottom of the screen: stop the scroll just above it,
+  // otherwise the end of a long answer would be hidden behind the field.
   useEffect(() => {
-    threadEnd.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
+    const end = threadEnd.current;
+    if (!end) return;
+    end.style.scrollMarginBottom = `${inputZone.current?.offsetHeight ?? 0}px`;
+    end.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
   }, [messages, pending]);
 
   async function ask(question) {
@@ -146,9 +145,7 @@ export default function Chatbot() {
             }
             return (
               <article className="msg-bot" key={msg.id} aria-label="Réponse de l’assistant">
-                {toParagraphs(msg.text).map((p, j) => (
-                  <p key={j} className="msg-paragraph">{p}</p>
-                ))}
+                <AnswerText text={msg.text} />
 
                 {msg.action === ACTION_REDIRECT_SCAN && (
                   <Link to="/analyser" className="btn-secondary msg-action">
@@ -190,7 +187,7 @@ export default function Chatbot() {
           <div ref={threadEnd} />
         </div>
 
-        <div className="chat-input-zone">
+        <div className="chat-input-zone" ref={inputZone}>
           <form className="chat-input" onSubmit={handleSubmit} noValidate>
             <input
               ref={inputRef}
