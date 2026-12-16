@@ -10,17 +10,18 @@ exploitent l'application.
 
 ## Sommaire
 
-1. Périmètre : deux monitorages, un seul outillage
-2. Architecture
-3. Métriques de l'application (C20)
-4. Métriques des modèles (C11)
-5. Alertes et canal de notification
-6. Choix de l'outillage
-7. Accessibilité de l'outil de restitution
-8. Installation et configuration *(à compléter)*
-9. Utilisation *(à compléter)*
-10. Données personnelles
-11. Limites connues
+1. [Périmètre : deux monitorages, un seul outillage](#1-périmètre--deux-monitorages-un-seul-outillage)
+2. [Architecture](#2-architecture)
+3. [Métriques de l'application (C20)](#3-métriques-de-lapplication-c20)
+4. [Métriques des modèles (C11)](#4-métriques-des-modèles-c11)
+5. [Alertes et canal de notification](#5-alertes-et-canal-de-notification)
+6. [Choix de l'outillage](#6-choix-de-loutillage)
+7. [Accessibilité de l'outil de restitution](#7-accessibilité-de-loutil-de-restitution)
+8. [Installation et configuration](#8-installation-et-configuration)
+9. [Utilisation](#9-utilisation)
+10. [Données personnelles](#10-données-personnelles)
+11. [Limites connues](#11-limites-connues)
+12. [Accessibilité de ce document](#12-accessibilité-de-ce-document)
 
 ## 1. Périmètre : deux monitorages, un seul outillage
 
@@ -214,7 +215,7 @@ vers un salon Discord dédié (`#alimendo-alertes`), par un webhook.
 | Collecter et conserver | Prometheus | Standard de fait pour les métriques d'applications conteneurisées. Open source, une image Docker, aucune base de données à gérer |
 | Restituer et alerter | Grafana | Lit Prometheus nativement, dashboards et alertes décrits en fichiers versionnés, open source |
 
-**Alternatives écartées**
+Alternatives écartées, avec la raison de chaque choix :
 
 | Outil | Raison |
 |---|---|
@@ -428,3 +429,30 @@ sont regroupées par tranches de 5 min (`group_interval`).
   entièrement consommé. Si les réponses s'allongent encore, refaire la mesure.
 - **Matériel du serveur.** Les seuils de la photo dépendent du temps d'inférence du VLM sur
   le serveur, pas encore mesuré. Ils seront revus après la mesure.
+
+## 12. Accessibilité de ce document
+
+Ce document suit les recommandations de l'association Valentin Haüy et du guide AcceDe
+d'Atalan pour les documents numériques :
+
+- titres hiérarchisés sans saut de niveau, un seul titre de niveau 1, et sommaire avec
+  un lien vers chaque partie ;
+- tableaux simples : une ligne d'en-tête, aucune cellule fusionnée, le même nombre de
+  colonnes à chaque ligne ;
+- le schéma du § 2 est dessiné en caractères, que les lecteurs d'écran restituent mal :
+  la liste qui le suit le décrit entièrement en texte ;
+- aucune image : pas de texte alternatif à fournir ;
+- liens dont l'intitulé dit où ils mènent (nom du fichier ou de la partie visée) ;
+- aucune information transmise par la couleur seule : l'état d'un contrôle ou d'une
+  étape est toujours écrit en toutes lettres ;
+- format Markdown : texte structuré que les lecteurs d'écran restituent, affiché en HTML
+  par GitHub et convertible en PDF balisé ou en document Word.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.
+
+L'accessibilité des dashboards eux-mêmes, pour les personnes qui les consultent, est
+traitée au § 7.

@@ -23,6 +23,7 @@ Le choix de ce modèle et de ce moteur, et les mesures qui le justifient, sont d
 8. [Procédure de test](#8-procédure-de-test)
 9. [Limites connues](#9-limites-connues)
 10. [Historique : Qwen3-VL 4B sur Ollama](#10-historique--qwen3-vl-4b-sur-ollama)
+11. [Accessibilité de ce document](#11-accessibilité-de-ce-document)
 
 ## 1. Rôle du service
 
@@ -200,6 +201,14 @@ Frontend ──(photo, JWT)──▶ POST /ai/vision ──▶ vision_service
 Frontend ◀──(statut, score, disclaimer)──────────┘
 ```
 
+Description du schéma : le frontend envoie la photo, avec le jeton JWT, à `POST /ai/vision`,
+qui la confie à `vision_service`. Le service vérifie l'image avec Pillow, la redresse, la
+réduit à 512 px et retire les métadonnées EXIF. Il réserve ensuite une place (deux photos
+au plus en même temps, sinon réponse 503) et interroge llama-server. Si un aliment est
+reconnu, il le cherche dans la base CIQUAL en écartant les rapprochements trompeurs, puis
+calcule le score et les alternatives. Il journalise l'appel dans PostgreSQL et renvoie au
+frontend le statut, le score et l'avertissement.
+
 | Issue | Code HTTP | Contenu de la réponse |
 |---|---|---|
 | Aliment reconnu et présent dans CIQUAL | 200 | `statut: reconnu`, `resultat` = même charge utile que `GET /score/aliment/{id}` (score, badges, alternatives, disclaimer, mention projet étudiant) |
@@ -331,3 +340,27 @@ Le serveur de production n'a pas de GPU. Sur son CPU, Qwen3-VL 2B prenait enviro
 photo : d'où le changement de modèle et de moteur du 10/12/2026 (ADR 0002). Le paramétrage
 détaillé de cette version (installation du NVIDIA Container Toolkit, choix du tag, mesures) reste
 consultable dans l'historique Git, fichier `docs/services/ollama.md`.
+
+## 11. Accessibilité de ce document
+
+Ce document suit les recommandations de l'association Valentin Haüy et du guide AcceDe
+d'Atalan pour les documents numériques :
+
+- titres hiérarchisés sans saut de niveau, un seul titre de niveau 1, et sommaire avec
+  un lien vers chaque partie ;
+- tableaux simples : une ligne d'en-tête, aucune cellule fusionnée, le même nombre de
+  colonnes à chaque ligne ;
+- le schéma du § 5 est dessiné en caractères, que les lecteurs d'écran restituent mal :
+  il est suivi d'une description en texte qui suffit à le comprendre seule ;
+- aucune image : pas de texte alternatif à fournir ;
+- liens dont l'intitulé dit où ils mènent (nom du fichier ou de la partie visée) ;
+- aucune information transmise par la couleur seule : l'état d'un contrôle ou d'une
+  étape est toujours écrit en toutes lettres ;
+- format Markdown : texte structuré que les lecteurs d'écran restituent, affiché en HTML
+  par GitHub et convertible en PDF balisé ou en document Word.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.

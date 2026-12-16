@@ -4,6 +4,16 @@ Ce document complète la spécification OpenAPI générée par FastAPI (critère
 C5-CR3). La référence complète des routes, des paramètres et des schémas de réponse est dans
 [`openapi.json`](openapi.json).
 
+## Sommaire
+
+1. [Où lire la documentation](#1-où-lire-la-documentation)
+2. [Points de terminaison](#2-points-de-terminaison)
+3. [Règles d'authentification et d'autorisation](#3-règles-dauthentification-et-dautorisation)
+4. [Autres codes de réponse](#4-autres-codes-de-réponse)
+5. [Sécurité](#5-sécurité)
+6. [Couverture des besoins en données](#6-couverture-des-besoins-en-données)
+7. [Accessibilité de ce document](#7-accessibilité-de-ce-document)
+
 ## 1. Où lire la documentation
 
 | Support | Accès | Quand |
@@ -122,3 +132,26 @@ Correspondance entre les données que le projet doit mettre à disposition (spé
 leur score est alors « indisponible », ce qui est le comportement prévu (`specs_extraction.md` § 4.2).
 La recherche par nom utilise `similarity()`, qui n'exploite pas l'index trigramme : la lenteur
 qui en découle est traitée comme incident technique (lot C21), volontairement pas corrigée ici.
+
+## 7. Accessibilité de ce document
+
+Ce document suit les recommandations de l'association Valentin Haüy et du guide AcceDe
+d'Atalan pour les documents numériques :
+
+- titres hiérarchisés sans saut de niveau, un seul titre de niveau 1, et sommaire avec
+  un lien vers chaque partie ;
+- tableaux simples : une ligne d'en-tête, aucune cellule fusionnée, le même nombre de
+  colonnes à chaque ligne ;
+- pas de schéma dessiné en caractères : les enchaînements sont décrits en texte ;
+- aucune image : pas de texte alternatif à fournir ;
+- liens dont l'intitulé dit où ils mènent (nom du fichier ou de la partie visée) ;
+- aucune information transmise par la couleur seule : l'état d'un contrôle ou d'une
+  étape est toujours écrit en toutes lettres ;
+- format Markdown : texte structuré que les lecteurs d'écran restituent, affiché en HTML
+  par GitHub et convertible en PDF balisé ou en document Word.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.

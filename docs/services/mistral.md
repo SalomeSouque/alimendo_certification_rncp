@@ -243,3 +243,9 @@ guide AcceDe d'Atalan :
 - liens dont l'intitulé dit où ils mènent ;
 - aucune information transmise par la couleur seule ;
 - format Markdown, lisible par un lecteur d'écran et convertible en HTML.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.

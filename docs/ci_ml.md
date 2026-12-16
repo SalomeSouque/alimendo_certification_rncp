@@ -16,6 +16,7 @@ d'entraînement, le filet de sécurité ou le modèle livré du classifieur.
 5. [Installation et configuration](#5-installation-et-configuration)
 6. [Tester la chaîne](#6-tester-la-chaîne)
 7. [Utilisation : livrer un nouveau modèle](#7-utilisation--livrer-un-nouveau-modèle)
+8. [Accessibilité de ce document](#8-accessibilité-de-ce-document)
 
 ## 1. Rôle de la chaîne
 
@@ -156,3 +157,26 @@ lancés par `ci.yml` et pris en compte dans l'objectif de couverture de `ml/`.
    modèle commité est le bon : la PR peut être relue et fusionnée.
 6. Si l'étape 6 reste rouge sur un **seuil de rappel**, le modèle n'est pas
    livrable : revoir les données, ne pas baisser le seuil pour faire passer la PR.
+
+## 8. Accessibilité de ce document
+
+Ce document suit les recommandations de l'association Valentin Haüy et du guide AcceDe
+d'Atalan pour les documents numériques :
+
+- titres hiérarchisés sans saut de niveau, un seul titre de niveau 1, et sommaire avec
+  un lien vers chaque partie ;
+- tableaux simples : une ligne d'en-tête, aucune cellule fusionnée, le même nombre de
+  colonnes à chaque ligne ;
+- pas de schéma dessiné en caractères : les enchaînements sont décrits en texte ;
+- aucune image : pas de texte alternatif à fournir ;
+- liens dont l'intitulé dit où ils mènent (nom du fichier ou de la partie visée) ;
+- aucune information transmise par la couleur seule : l'état d'un contrôle ou d'une
+  étape est toujours écrit en toutes lettres ;
+- format Markdown : texte structuré que les lecteurs d'écran restituent, affiché en HTML
+  par GitHub et convertible en PDF balisé ou en document Word.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.
