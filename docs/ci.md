@@ -31,6 +31,7 @@ pourquoi une pull request est bloquée.
 12. [Débogage](#12-débogage)
 13. [Mesure : torch en version CPU](#13-mesure--torch-en-version-cpu)
 14. [Limites connues](#14-limites-connues)
+15. [Accessibilité de ce document](#15-accessibilité-de-ce-document)
 
 ## 1. Rôle de la chaîne
 
@@ -348,3 +349,27 @@ télécharge tout et le refait.
 - La couverture du frontend (`npm run test:coverage`) est mesurée en local, pas en CI.
 - Les règles de protection du § 7 sont des réglages de GitHub, non versionnés : ce
   document en est la seule trace écrite.
+
+## 15. Accessibilité de ce document
+
+Ce document suit les recommandations de l'association Valentin Haüy et du guide AcceDe
+d'Atalan pour les documents numériques :
+
+- titres hiérarchisés sans saut de niveau, un seul titre de niveau 1, et sommaire avec
+  un lien vers chaque partie ;
+- tableaux simples : une ligne d'en-tête, aucune cellule fusionnée, le même nombre de
+  colonnes à chaque ligne ;
+- le schéma du § 3 est dessiné en caractères, que les lecteurs d'écran restituent mal :
+  il est suivi d'une description en texte qui suffit à le comprendre seule ;
+- aucune image : pas de texte alternatif à fournir ;
+- liens dont l'intitulé dit où ils mènent (nom du fichier ou de la partie visée) ;
+- aucune information transmise par la couleur seule : l'état d'un contrôle ou d'une
+  étape est toujours écrit en toutes lettres ;
+- format Markdown : texte structuré que les lecteurs d'écran restituent, affiché en HTML
+  par GitHub et convertible en PDF balisé ou en document Word.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.

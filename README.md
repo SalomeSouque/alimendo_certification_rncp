@@ -12,6 +12,21 @@ Elle attribue à chaque aliment un **score d'inflammation indicatif**, inspiré 
 **chatbot documentaire (RAG)** qui répond uniquement à partir d'un corpus restreint
 de sources sélectionnées.
 
+## Sommaire
+
+- [Stack technique](#stack-technique)
+- [Architecture du backend](#architecture-du-backend)
+- [Prérequis](#prérequis)
+- [Installation](#installation)
+- [Migrations de base de données](#migrations-de-base-de-données)
+- [Import des données](#import-des-données)
+- [Tests et qualité](#tests-et-qualité)
+- [Déploiement en production](#déploiement-en-production)
+- [Variables d'environnement](#variables-denvironnement)
+- [Dépannage](#dépannage)
+- [Accessibilité de la documentation](#accessibilité-de-la-documentation)
+- [Sources et références](#sources-et-références)
+
 ## Stack technique
 
 | Couche | Technologie |
@@ -35,6 +50,9 @@ Quatre couches, des routes vers le domaine métier pur :
 ```
 routers -> services -> repositories -> domain
 ```
+
+Autrement dit, dans l'ordre : les routes (`routers`), les services, les accès aux
+données (`repositories`), puis le domaine métier (`domain`).
 
 Le SQL reste dans les `repositories` ; le `domain` (calcul du score, badges) ne
 dépend ni de la base, ni du réseau, ni de FastAPI, ce qui le rend testable sans
@@ -268,6 +286,28 @@ port interne du conteneur, lui, reste 5432.
 ```bash
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'
 ```
+
+## Accessibilité de la documentation
+
+La documentation technique (ce README et le dossier [`docs/`](docs/)) suit les
+recommandations de l'association Valentin Haüy et du guide AcceDe d'Atalan : titres
+hiérarchisés et sommaire avec liens, tableaux simples avec une ligne d'en-tête, schémas
+dessinés en caractères toujours suivis d'une description en texte, intitulés de lien
+explicites, aucune information transmise par la couleur seule. Chaque document principal
+se termine par une section « Accessibilité de ce document » qui détaille son cas.
+
+La structure est vérifiée automatiquement, depuis la racine du dépôt :
+
+```bash
+npx markdownlint-cli2
+```
+
+La configuration, [`.markdownlint-cli2.jsonc`](.markdownlint-cli2.jsonc), n'active que les
+règles liées à l'accessibilité : niveaux de titres, faux titres en gras, liens du sommaire,
+intitulés de lien, textes alternatifs, régularité des tableaux. Les règles de style
+(longueur des lignes, espaces dans les tableaux) sont volontairement désactivées : elles ne
+changent rien pour un lecteur d'écran. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) est relu à la main.
 
 ## Sources et références
 
