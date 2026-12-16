@@ -41,8 +41,10 @@ joint le rapport ; la fusion reste une décision humaine.
 
 ## 2. Déclencheur
 
-Une **pull request vers `develop` ou `main`** qui modifie au moins un de ces
-chemins :
+Le workflow se lance sur **chaque pull request vers `develop` ou `main`**. Son
+premier job, « Classifieur (détection des changements) », lit la liste des
+fichiers de la PR. La chaîne du § 3 ne tourne que si la PR modifie au moins un
+de ces chemins :
 
 | Chemin | Pourquoi il déclenche |
 |---|---|
@@ -52,17 +54,26 @@ chemins :
 | `backend/tests/ml/**` | les seuils et les règles de validation |
 | `.github/workflows/ml-intent.yml` | la chaîne elle-même |
 
-Une PR qui ne touche aucun de ces chemins ne déclenche pas la chaîne : le
-modèle n'a pas pu changer. Chaque nouveau push sur la PR relance la chaîne.
+Une PR qui ne touche aucun de ces chemins ne fait pas tourner la chaîne : le
+modèle n'a pas pu changer. Le job « Classifieur (données, entraînement,
+rapport, validation) » apparaît alors comme sauté (« skipped »), ce que GitHub
+compte comme réussi. Chaque nouveau push sur la PR relance la détection.
+
+**Pourquoi le filtre n'est pas sur le déclencheur.** Avec un filtre `paths:`
+dans `on:`, une PR qui ne touche pas le modèle n'aurait aucun contrôle
+« Classifieur ». Or ce contrôle est exigé par la protection de `develop`
+([`ci.md`](ci.md) § 7) : GitHub l'attendrait sans fin et bloquerait toutes les
+autres PR. Le coût du job de détection est de quelques secondes par PR, sans
+checkout ni installation.
 
 ## 3. Étapes
 
-Toutes les étapes tournent dans un seul job, dans l'ordre. Si une étape
-échoue, les suivantes ne s'exécutent pas.
+Une fois la détection passée, toutes les étapes tournent dans un seul job,
+dans l'ordre. Si une étape échoue, les suivantes ne s'exécutent pas.
 
 | N° | Étape | Ce qu'elle fait | Si elle échoue |
 |---|---|---|---|
-| — | Installation | Checkout, uv, Python, `uv sync --group dev` (versions figées par `uv.lock`) | problème d'environnement |
+| — | Installation | Checkout, uv, Python, `uv sync --locked --group dev` (versions exactes de `uv.lock`) | problème d'environnement, ou `uv.lock` pas à jour |
 | 1 | Validation des données | `tests/ml/test_donnees_intention.py` : colonnes, valeurs vides, étiquettes, équilibre, fuite train/test, doublons | dataset mal formé : on n'entraîne pas |
 | 2 | Entraînement | `python -m ml.train_intent_classifier --sortie artefacts` : entraîne et évalue sur le jeu de test, écrit `.pkl` et `meta.json` dans `backend/artefacts/` | le script plante |
 | 3 | Rapport d'évaluation | Récupère le `meta.json` du modèle en place sur la branche cible (`git show`), puis `python -m ml.rapport_evaluation` écrit `artefacts/rapport.md` | — |
@@ -103,13 +114,13 @@ La chaîne n'a rien à installer en dehors du dépôt :
 - **Fichier** : `.github/workflows/ml-intent.yml`, reconnu par GitHub Actions dès qu'il est sur la branche de la PR.
 - **Outils** : `uv` (action `astral-sh/setup-uv`), Python, les dépendances de `backend/uv.lock`, et `gh`, déjà présent sur les machines GitHub.
 - **Secrets** : aucun. Les variables d'environnement du job sont des valeurs factices, les mêmes que dans `ci.yml`. Elles sont nécessaires parce que `tests/conftest.py` charge la configuration de l'application.
-- **Droits** : `contents: read` et `pull-requests: write`, déclarés dans le workflow. Le second sert uniquement à publier le commentaire. Une PR ouverte depuis un fork n'a pas ce droit, et l'étape 4 échouerait ; le dépôt n'accepte que des branches internes.
-- **Protection de branche** : pour qu'une chaîne rouge empêche vraiment la fusion, le contrôle « Classifieur (données, entraînement, rapport, validation) » doit être déclaré obligatoire dans les règles de protection de `develop` et `main` (*Settings > Branches*).
+- **Droits** : `contents: read` et `pull-requests: write`, déclarés dans le workflow. Le second sert à lire la liste des fichiers de la PR (détection) et à publier le commentaire. Une PR ouverte depuis un fork n'a pas ce droit, et l'étape 4 échouerait ; le dépôt n'accepte que des branches internes.
+- **Protection de branche** : sur `develop`, les deux contrôles « Classifieur (détection des changements) » et « Classifieur (données, entraînement, rapport, validation) » sont obligatoires, si bien qu'une chaîne rouge empêche la fusion. Ils ne sont pas exigés sur `main` : la seule PR vers `main` est la PR de livraison, qui ne relance pas les workflows ([`cd.md`](cd.md) § 5). Un modèle n'arrive sur `main` qu'après être passé par `develop`, donc par cette barrière. Réglages et justification : [`ci.md`](ci.md) § 7.
 
 Pour reproduire la chaîne en local, depuis `backend/` :
 
 ```bash
-uv sync --group dev
+uv sync --locked --group dev
 uv run pytest tests/ml/test_donnees_intention.py -q
 uv run python -m ml.train_intent_classifier --sortie /tmp/artefacts
 uv run python -m ml.rapport_evaluation --nouveau /tmp/artefacts/intent_classifier_meta.json \
@@ -122,7 +133,7 @@ uv run pytest tests/ml/test_modele_intention.py -q
 | Test | Comment | Résultat attendu |
 |---|---|---|
 | Déclenchement | ouvrir une PR qui touche un chemin du § 2 | l'exécution apparaît dans l'onglet *Checks* de la PR |
-| Pas de déclenchement | PR qui ne touche que le frontend | pas d'exécution `ML intent` |
+| Pas de changement du modèle | PR qui ne touche que le frontend | détection verte, job « Classifieur (données, entraînement, rapport, validation) » sauté (« skipped »), PR fusionnable |
 | Chemin nominal | PR sans changement de modèle | 6 étapes vertes, commentaire avec des écarts à `+0.000`, artefact téléchargeable |
 | Barrière de cohérence | reformuler une question d'un CSV sans recommiter le modèle | étapes 1 à 5 vertes, rapport « Données modifiées : oui », étape 6 rouge, notamment sur `test_les_donnees_sont_celles_du_modele_livre` |
 

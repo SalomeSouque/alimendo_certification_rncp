@@ -14,6 +14,39 @@ import './FoodScore.css';
 
 const FALLBACK_IMAGE = '/assets/couvert.svg';
 
+// Number of nutrients used by the score (score-referentiel.md, COEFS).
+const SCORED_NUTRIENTS = 23;
+
+/**
+ * Why there is no score, in plain words, under the validated API message.
+ * Data explanation only (score-referentiel.md § 5): no medical wording here.
+ * The "no nutritional intake" cause (water, plain tea…) is already explicit in the API message.
+ * @param {{ score: object, isPackaged: boolean }} props
+ */
+function UnavailableHelp({ score, isPackaged }) {
+  if (!score.causes?.includes('completude_insuffisante') || score.causes.includes('hors_perimetre')) {
+    return null;
+  }
+  const known = score.parametres_utilises;
+  const knownText = (n) => (n === 0 ? 'aucun n’est connu' : n === 1 ? 'un seul est connu' : `seuls ${n} sont connus`);
+  return (
+    <div className="score-unavailable-help">
+      <p>
+        Le score s’appuie sur {SCORED_NUTRIENTS} nutriments.
+        {Number.isInteger(known) && ` Pour cet aliment, ${knownText(known)}.`}
+        {' '}En dessous de la moitié, un score serait trompeur : nous préférons ne pas en afficher.
+      </p>
+      {isPackaged && (
+        <p>
+          C’est fréquent pour les produits emballés : leur étiquette n’indique que quelques nutriments.
+          La version de base de l’aliment (par exemple « yaourt nature » ou « cacao en poudre ») est souvent mieux renseignée.
+        </p>
+      )}
+      <Link to="/recherche" className="btn-secondary btn-small">Rechercher un aliment</Link>
+    </div>
+  );
+}
+
 function FoodImage({ food, className }) {
   // Remote image (Open Food Facts) that fails to load: fall back to the pictogram.
   const [broken, setBroken] = useState(false);
@@ -23,8 +56,8 @@ function FoodImage({ food, className }) {
   return <img className={`${className} food-img--placeholder`} src={FALLBACK_IMAGE} alt="" aria-hidden="true" />;
 }
 
-/** @param {{ score: object, showVerdict?: boolean }} props - phones show the verdict under the name instead */
-function ScoreCard({ score, showVerdict = true }) {
+/** @param {{ score: object, showVerdict?: boolean, isPackaged?: boolean }} props - phones show the verdict under the name instead */
+function ScoreCard({ score, showVerdict = true, isPackaged = false }) {
   return (
     <div className="score-card">
       <p className="kicker">Potentiel inflammatoire estimé</p>
@@ -39,7 +72,10 @@ function ScoreCard({ score, showVerdict = true }) {
           {showVerdict && <p className="score-verdict">{score.libelle}</p>}
         </>
       ) : (
-        <p className="score-unavailable">{score.message}</p>
+        <>
+          <p className="score-unavailable">{score.message}</p>
+          <UnavailableHelp score={score} isPackaged={isPackaged} />
+        </>
       )}
     </div>
   );
@@ -72,7 +108,7 @@ export default function FoodScore({ detail, categoryName, titleLevel = 1 }) {
           <Title className="food-title" id="food-title">{aliment.nom}</Title>
           {verdictUnderName && <p className="food-verdict">{score.libelle}</p>}
 
-          <ScoreCard score={score} showVerdict={!verdictUnderName} />
+          <ScoreCard score={score} showVerdict={!verdictUnderName} isPackaged={aliment.source === 'OFF'} />
 
           {shownBadges.length > 0 && (
             <ul className="tags food-badges" aria-label="Repères nutritionnels">
@@ -88,7 +124,8 @@ export default function FoodScore({ detail, categoryName, titleLevel = 1 }) {
           </p>
 
           <div className="disclaimer-card">
-            <p><b>{detail.disclaimer}</b></p>
+            {/* "Score indicatif…" goes next to every score shown: hidden only when there is none at all. */}
+            {(score.disponible || alternatives.length > 0) && <p><b>{detail.disclaimer}</b></p>}
             <p>{detail.citation_source}</p>
             <p className="disclaimer-mention">{detail.mention_projet_etudiant}</p>
           </div>

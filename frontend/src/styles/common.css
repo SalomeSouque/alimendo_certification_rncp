@@ -5,7 +5,10 @@
 
 :root {
   --bg: #fafaf8;
-  --bg-semi: rgb(from var(--bg) r g b / 0.6); 
+  /* Header background: --bg (#fafaf8) at 92 %. Written as plain rgba: the relative colour
+     syntax (rgb(from …)) is ignored by older browsers, which then drew no background at all.
+     At 60 % the page text stayed readable behind the menu (recette du 16/12). */
+  --bg-semi: rgba(250, 250, 248, 0.92);
   --ink: #1e2423;
   --muted: #5a6960;
   --muted-2: #647069; /* was #7a8a83 (3.5:1), now 4.9:1 on --bg: WCAG AA */
@@ -192,6 +195,23 @@ button.btn-auth:hover {
   font-weight: 500;
   color: var(--green);
   text-decoration: none;
+}
+/* Tablet and desktop: same look as .btn-secondary.btn-small, like the other buttons of the
+   site (recette du 16/12). Phones keep the text link of the maquettes. */
+@media (min-width: 768px) {
+  .btn-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 18px;
+    background-color: #fff;
+    color: var(--green-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .btn-back:hover { border-color: var(--green); }
 }
 
 /* ---------------- Titres de section ---------------- */

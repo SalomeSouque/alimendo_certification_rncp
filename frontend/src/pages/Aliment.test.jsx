@@ -18,6 +18,12 @@ function renderAt(route) {
 
 beforeEach(() => resetCategoriesCache());
 
+const UNAVAILABLE_SCORE = {
+  disponible: false, niveau: null, libelle: null, causes: ['completude_insuffisante'], completude: 0.13,
+  parametres_utilises: 3, version_referentiel: 'v1',
+  message: 'Score indisponible : données nutritionnelles insuffisantes pour cet aliment.',
+};
+
 describe('Food page (GET /score/aliment/{id})', () => {
   it('success: name, category, score label, validated badges, disclaimers and alternatives', async () => {
     const fetchMock = mockFetch(jsonResponse(200, foodDetail()), jsonResponse(200, CATEGORIES));
@@ -40,8 +46,7 @@ describe('Food page (GET /score/aliment/{id})', () => {
 
   it('score unavailable: shows the API message instead of the bar', async () => {
     const detail = foodDetail({
-      score: { disponible: false, niveau: null, libelle: null, causes: ['completude'], completude: 0.2, parametres_utilises: 3, version_referentiel: 'v1',
-        message: 'Score indisponible : données nutritionnelles insuffisantes pour cet aliment.' },
+      score: UNAVAILABLE_SCORE,
       alternatives: [],
     });
     mockFetch(jsonResponse(200, detail), jsonResponse(200, CATEGORIES));
@@ -50,6 +55,35 @@ describe('Food page (GET /score/aliment/{id})', () => {
     expect(await screen.findByText('Score indisponible : données nutritionnelles insuffisantes pour cet aliment.')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /Potentiel inflammatoire/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
+  });
+
+  it('score unavailable: explains why, points to the search, no "Score indicatif" line', async () => {
+    mockFetch(jsonResponse(200, foodDetail({ score: UNAVAILABLE_SCORE, alternatives: [] })), jsonResponse(200, CATEGORIES));
+    renderAt('/aliment/1');
+
+    expect(await screen.findByText(/Pour cet aliment, seuls 3 sont connus/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Rechercher un aliment' })).toHaveAttribute('href', '/recherche');
+    // The packaged-product sentence is only for Open Food Facts products.
+    expect(screen.queryByText(/produits emballés/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Score indicatif/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Projet étudiant à but pédagogique/)).toBeInTheDocument();
+  });
+
+  it('score unavailable but alternatives with a score: the "Score indicatif" line stays', async () => {
+    mockFetch(jsonResponse(200, foodDetail({ score: UNAVAILABLE_SCORE })), jsonResponse(200, CATEGORIES));
+    renderAt('/aliment/1');
+
+    expect(await screen.findByText(/^Score indicatif/)).toBeInTheDocument();
+  });
+
+  it('no nutritional intake (water): API message only, no completeness explanation', async () => {
+    const score = { ...UNAVAILABLE_SCORE, causes: ['hors_perimetre'], parametres_utilises: 12,
+      message: 'Score indisponible : cet aliment n’a pas de profil nutritionnel significatif.' };
+    mockFetch(jsonResponse(200, foodDetail({ score, alternatives: [] })), jsonResponse(200, CATEGORIES));
+    renderAt('/aliment/1');
+
+    expect(await screen.findByText(/pas de profil nutritionnel significatif/)).toBeInTheDocument();
+    expect(screen.queryByText(/nutriments/)).not.toBeInTheDocument();
   });
 
   it('categories unavailable: the score is still displayed', async () => {
@@ -84,6 +118,19 @@ describe('Product page (GET /score/code-barre/{code})', () => {
     expect(screen.getByText('Produit emballé')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/score\/code-barre\/3017620422003$/);
+  });
+
+  it('packaged product without a score: explains that labels list few nutrients', async () => {
+    const detail = foodDetail({
+      aliment: { id_aliment: null, nom: 'Boisson cacaotée', source: 'OFF', url_image: null, id_categorie: null },
+      score: UNAVAILABLE_SCORE,
+      alternatives: [],
+    });
+    mockFetch(jsonResponse(200, detail));
+    renderAt('/produit/3017620422003');
+
+    expect(await screen.findByText(/fréquent pour les produits emballés/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Rechercher un aliment' })).toBeInTheDocument();
   });
 
   it('404: unknown barcode message', async () => {

@@ -12,7 +12,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+# bcrypt ne prend en compte que les 72 premiers octets d'un mot de passe, et la
+# version 5 lève ValueError au-delà (erreur 500 à l'inscription avant ce contrôle).
+# La limite est en octets UTF-8 : une lettre accentuée en compte 2.
+PASSWORD_MAX_OCTETS = 72
 
 
 class UtilisateurPublic(BaseModel):
@@ -42,6 +47,8 @@ class RegisterRequest(BaseModel):
 
     La longueur minimale de 8 caractères (OWASP A07)
     Aucune règle de complexité imposée (déconseillées au profit de la longueur.)
+    Longueur maximale : 72 octets UTF-8, la limite de bcrypt (`PASSWORD_MAX_OCTETS`).
+    Au-delà, refus 422 plutôt qu'une troncature silencieuse.
 
     `consentement` doit valoir `true` : consentement explicite (RGPD art. 9.2.a),
     car un compte sur un service dédié à l'endométriose peut révéler une
@@ -51,10 +58,21 @@ class RegisterRequest(BaseModel):
     """
 
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=8, max_length=PASSWORD_MAX_OCTETS)
     consentement: Literal[True] = Field(
         description="Consentement explicite au traitement (RGPD art. 9.2.a). Doit valoir true."
     )
+
+    @field_validator("password")
+    @classmethod
+    def _password_au_plus_72_octets(cls, valeur: str) -> str:
+        """Refuse un mot de passe que bcrypt ne pourrait pas hacher en entier."""
+        if len(valeur.encode("utf-8")) > PASSWORD_MAX_OCTETS:
+            raise ValueError(
+                f"Le mot de passe dépasse {PASSWORD_MAX_OCTETS} octets "
+                "(une lettre accentuée en compte 2)."
+            )
+        return valeur
 
 
 class TokenResponse(BaseModel):

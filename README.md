@@ -192,7 +192,9 @@ uv run pytest tests -q
 ```
 
 La CI GitHub Actions (`.github/workflows/ci.yml`) exécute lint + tests pour le
-frontend et le backend à chaque push et pull request. Les tests du backend
+frontend et le backend à chaque push et pull request vers `develop` ou `main` ;
+une PR rouge ne peut pas être fusionnée. Étapes, déclencheurs, protection des
+branches et débogage : [`docs/ci.md`](docs/ci.md). Les tests du backend
 portent sur le domaine métier pur (score, badges), le routage d'intention à 5
 classes, la conformité des formulations médicales et le contrôle d'accès — aucun
 ne nécessite de base de données.

@@ -10,24 +10,53 @@ name: ML intent (classifieur)
 #   6. validation du modèle (barrière : seuils + cohérence avec le modèle commité)
 # Le rapport passe AVANT la barrière : il est publié même quand la PR est bloquée.
 # La livraison, c'est la PR elle-même, qui contient le nouveau .pkl et son meta.json.
+#
+# Le workflow se lance sur TOUTES les PR, et le filtre de chemins est fait par le
+# job `changements`. Avec un filtre `paths:` sur le déclencheur, une PR qui ne
+# touche pas le modèle n'aurait aucun contrôle « Classifieur » : la protection de
+# branche, qui l'exige, l'attendrait sans fin. Ici, le job est sauté (« skipped »),
+# ce que GitHub compte comme réussi. Voir docs/ci.md § 7.
 
 on:
   pull_request:
     branches: [main, develop]
-    paths:
-      - "backend/ml/**"
-      - "backend/app/ml/**"
-      - "backend/app/services/intent_safety_net.py"
-      - "backend/tests/ml/**"
-      - ".github/workflows/ml-intent.yml"
 
 permissions:
   contents: read
-  pull-requests: write # publier le rapport en commentaire de la PR
+  pull-requests: write # lire les fichiers de la PR, publier le rapport en commentaire
 
 jobs:
+  changements:
+    name: Classifieur (détection des changements)
+    runs-on: ubuntu-latest
+    outputs:
+      modele: ${{ steps.filtre.outputs.modele }}
+    steps:
+      # Liste des fichiers modifiés par la PR, lue par l'API (pas besoin de checkout).
+      # --paginate : jusqu'à 3 000 fichiers, la limite de l'API.
+      - name: Fichiers du modèle modifiés ?
+        id: filtre
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > fichiers.txt
+          echo "Fichiers modifiés : $(wc -l < fichiers.txt)"
+          # Mêmes chemins que l'ancien filtre paths: (docs/ci_ml.md § 2).
+          if grep -qE '^backend/ml/|^backend/app/ml/|^backend/app/services/intent_safety_net\.py$|^backend/tests/ml/|^\.github/workflows/ml-intent\.yml$' fichiers.txt; then
+            echo "modele=true" >> "$GITHUB_OUTPUT"
+            echo "Fichiers du classifieur modifiés : la chaîne tourne."
+          else
+            echo "modele=false" >> "$GITHUB_OUTPUT"
+            echo "Aucun fichier du classifieur modifié : la chaîne est sautée."
+          fi
+
   ml-intent:
     name: Classifieur (données, entraînement, rapport, validation)
+    needs: changements
+    # Sauté si la PR ne touche pas le modèle : compté comme réussi par la protection
+    # de branche. Si la détection elle-même échoue, son propre contrôle est rouge.
+    if: needs.changements.outputs.modele == 'true'
     runs-on: ubuntu-latest
 
     defaults:
@@ -56,8 +85,9 @@ jobs:
       - name: Installer Python
         run: uv python install
 
+      # --locked : versions exactes de uv.lock, échec si le lock n'est plus à jour.
       - name: Installer les dépendances
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
 
       # 1. Un dataset mal formé ne fait pas planter l'entraînement : il dégrade
       #    le modèle en silence. On l'arrête ici, avant d'entraîner.

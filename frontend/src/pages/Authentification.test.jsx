@@ -110,6 +110,21 @@ describe('Sign-up page (POST /auth/register)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('refuses a password over 72 bytes before sending (accented letters count double)', async () => {
+    const fetchMock = mockFetch();
+    const user = userEvent.setup();
+    renderAuth('/inscription');
+
+    await user.type(screen.getByLabelText('Email'), 'lea@example.com');
+    // 37 characters, 74 bytes: under 72 characters but over the bcrypt limit.
+    await user.type(screen.getByLabelText('Mot de passe'), 'é'.repeat(37));
+    await user.click(screen.getByRole('button', { name: 'Créer mon compte' }));
+
+    expect(screen.getByText(/trop long : 72 caractères maximum/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Mot de passe')).toHaveAttribute('aria-invalid', 'true');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('success: sends consentement=true and logs the user in', async () => {
     const fetchMock = mockFetch(jsonResponse(201, TOKEN_RESPONSE));
     const user = userEvent.setup();
