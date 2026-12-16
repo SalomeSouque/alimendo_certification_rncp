@@ -165,7 +165,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="orange-img"><img src="/assets/orange.svg" alt="Orange coupée en deux" /></div>
+            <div className="orange-img"><img src="/assets/orange.webp" alt="Orange coupée en deux" width="638" height="491" /></div>
 
             <div className="card card-score">
               <div className="lbl">Potentiel inflammatoire</div>
