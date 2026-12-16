@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { PASSWORD_MIN_LENGTH } from '../services/auth';
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, utf8Length } from '../services/auth';
 import Layout from '../components/Layout.jsx';
 import Wave from '../components/Wave.jsx';
 import './Authentification.css';
@@ -17,7 +17,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function errorMessage(err, mode) {
   if (err?.status === 422) {
     return mode === 'register'
-      ? 'Vérifiez l’email, le mot de passe (8 caractères minimum) et la case de consentement.'
+      ? 'Vérifiez l’email, le mot de passe (8 à 72 caractères) et la case de consentement.'
       : 'Vérifiez l’email et le mot de passe saisis.';
   }
   return err?.message ?? 'Une erreur est survenue. Réessayez.';
@@ -69,6 +69,8 @@ export default function Authentification() {
       errors.password = 'Saisissez votre mot de passe.';
     } else if (isRegister && password.length < PASSWORD_MIN_LENGTH) {
       errors.password = `Le mot de passe doit contenir au moins ${PASSWORD_MIN_LENGTH} caractères.`;
+    } else if (isRegister && utf8Length(password) > PASSWORD_MAX_BYTES) {
+      errors.password = `Le mot de passe est trop long : ${PASSWORD_MAX_BYTES} caractères maximum (une lettre accentuée compte pour 2).`;
     }
     if (isRegister && !consent) {
       errors.consent = 'Cochez la case pour créer votre compte.';
@@ -182,7 +184,7 @@ export default function Authentification() {
               </div>
               {isRegister && (
                 <p id={ids.passwordHint} className="field-hint">
-                  {PASSWORD_MIN_LENGTH} caractères minimum.
+                  Entre {PASSWORD_MIN_LENGTH} et {PASSWORD_MAX_BYTES} caractères.
                 </p>
               )}
               {fieldErrors.password && (
