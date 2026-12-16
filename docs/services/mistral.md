@@ -107,7 +107,7 @@ Toutes les valeurs sont lues dans `.env` par `backend/app/core/config.py`
 | `MISTRAL_BASE_URL` | `https://api.mistral.ai/v1` | Point d'accès officiel |
 | `MISTRAL_MODEL` | `mistral-small-2603` | Version datée : le comportement ne change pas sans décision de notre part |
 | `MISTRAL_TEMPERATURE` | `0.15` | Réponses peu créatives, collées aux extraits : on limite les inventions |
-| `MISTRAL_MAX_TOKENS` | `800` | Borne la longueur et le coût de chaque réponse |
+| `MISTRAL_MAX_TOKENS` | `800` | Borne la longueur et le coût de chaque réponse. Une réponse arrêtée par cette limite (`finish_reason = "length"`) est coupée à sa dernière phrase complète, suivie d'une note « Réponse raccourcie », et laisse un log `réponse mistral tronquée` |
 | `MISTRAL_TIMEOUT_SECONDS` | `30` | Au-delà, l'API renvoie une erreur 503 claire au lieu d'attendre |
 | `MISTRAL_REASONING_EFFORT` | `none` | Réponse directe, sans phase de raisonnement : plus rapide et moins de tokens pour un chatbot qui reformule des extraits. Seules valeurs acceptées : `none` et `high` |
 

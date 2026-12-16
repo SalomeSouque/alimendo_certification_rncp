@@ -7,6 +7,7 @@ prescription, et dit explicitement quand il ne sait pas.
 from __future__ import annotations
 
 import logging
+import re
 import time
 
 import httpx
@@ -52,6 +53,38 @@ Règles absolues :
 - Cite les sources sur lesquelles tu t'appuies, par leur titre.
 - Tu peux dire que tu ne sais pas, et renvoyer vers un professionnel de santé.
 """
+
+
+# Ajoutée quand Mistral s'arrête sur `max_tokens` (finish_reason = "length") : la
+# réponse est coupée à la dernière phrase complète plutôt qu'au milieu d'un mot.
+NOTE_REPONSE_RACCOURCIE = (
+    "(Réponse raccourcie : la limite de longueur a été atteinte. "
+    "Posez une question plus précise pour en savoir plus.)"
+)
+
+# Fin de phrase : ponctuation finale, éventuellement suivie d'une parenthèse, d'un
+# guillemet ou d'un marqueur d'emphase Markdown, puis un blanc ou la fin du texte.
+_FIN_DE_PHRASE = re.compile(r"[.!?…][)»\"*_]*(?=\s|$)")
+
+# En dessous de cette part du texte, couper à la dernière phrase perdrait trop de
+# contenu : on garde alors tout le texte, terminé par « … ».
+_PART_MINIMALE_GARDEE = 0.5
+
+
+def couper_a_la_derniere_phrase(texte: str) -> str:
+    """Coupe un texte interrompu à la fin de sa dernière phrase complète.
+
+    Args:
+        texte: réponse arrêtée par la limite de tokens, souvent au milieu d'un mot.
+
+    Returns:
+        Le texte jusqu'à la dernière fin de phrase, ou le texte entier suivi de
+        « … » si cette fin de phrase est trop tôt dans le texte.
+    """
+    fins = list(_FIN_DE_PHRASE.finditer(texte))
+    if fins and fins[-1].end() >= len(texte) * _PART_MINIMALE_GARDEE:
+        return texte[: fins[-1].end()].rstrip()
+    return texte.rstrip() + "…"
 
 
 def _construire_message_utilisateur(question: str, extraits: list[str]) -> str:
@@ -144,8 +177,9 @@ async def generer_reponse(question: str, extraits: list[str]) -> str:
         "tokens_sortie": usage.get("completion_tokens"),
     }
     try:
-        texte = donnees["choices"][0]["message"]["content"].strip()
-    except (KeyError, IndexError, AttributeError) as exc:
+        choix = donnees["choices"][0]
+        texte = choix["message"]["content"].strip()
+    except (KeyError, IndexError, AttributeError, TypeError) as exc:
         # Seulement les clés : le contenu peut reprendre des propos de santé.
         logger.error("réponse Mistral inattendue, clés reçues : %s", sorted(donnees))
         metriques.enregistrer_appel_llm(succes=False, **mesure)
@@ -153,4 +187,8 @@ async def generer_reponse(question: str, extraits: list[str]) -> str:
             "Réponse inexploitable du service de génération."
         ) from exc
     metriques.enregistrer_appel_llm(succes=True, **mesure)
+    if choix.get("finish_reason") == "length":
+        # Pas d'erreur pour l'utilisatrice, mais un signal pour régler MISTRAL_MAX_TOKENS.
+        logger.warning("réponse mistral tronquée : max_tokens=%d atteint", settings.max_tokens)
+        texte = f"{couper_a_la_derniere_phrase(texte)}\n\n{NOTE_REPONSE_RACCOURCIE}"
     return texte
