@@ -75,6 +75,19 @@ describe('Phone: full-screen analysis with bottom tabs', () => {
     expect(await screen.findByText('Produit 3017620422003')).toBeInTheDocument();
   });
 
+  it('Code-barre: a shutter takes a photo with the phone camera when live reading fails', async () => {
+    barcode.decodeBarcodeFromFile.mockResolvedValue('3017620422003');
+    const user = userEvent.setup();
+    renderApp('/produit-emballe');
+
+    const shutter = screen.getByLabelText('Prendre en photo le code-barre');
+    expect(shutter).toHaveAttribute('capture', 'environment');
+    expect(screen.getByText(/ou prenez-le en photo/)).toBeInTheDocument();
+
+    await user.upload(shutter, photo());
+    expect(await screen.findByText('Produit 3017620422003')).toBeInTheDocument();
+  });
+
   it('Code-barre without camera: explanation, import still available', () => {
     barcode.isCameraSupported.mockReturnValue(false);
     renderApp('/produit-emballe');

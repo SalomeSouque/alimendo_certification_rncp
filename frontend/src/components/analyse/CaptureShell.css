@@ -190,6 +190,7 @@
 .capture-shutter:focus-within { outline: 3px solid #6fd39a; outline-offset: 3px; }
 
 .capture-status { display: flex; align-items: center; gap: 10px; font-size: 15px; color: #fff; }
+.capture-status--center { justify-content: center; margin-top: 10px; min-height: 22px; text-align: center; }
 .capture-dot { width: 9px; height: 9px; border-radius: 50%; background: #6fd39a; flex: none; }
 .capture-error {
   margin-top: 12px;
