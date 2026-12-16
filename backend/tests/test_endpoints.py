@@ -123,6 +123,41 @@ def test_register_refuse_un_mot_de_passe_trop_court(client_api):
     assert reponse.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "password",
+    ["a" * 73, "é" * 37],
+    ids=["73_caracteres_ascii", "37_lettres_accentuees_74_octets"],
+)
+def test_register_refuse_un_mot_de_passe_de_plus_de_72_octets(client_api, monkeypatch, password):
+    """bcrypt 5 lève ValueError au-delà de 72 octets : 422 attendu, et non plus 500."""
+    creer = AsyncMock(return_value=_faux_utilisateur())
+    monkeypatch.setattr(user_repository, "get_by_email", AsyncMock(return_value=None))
+    monkeypatch.setattr(user_repository, "creer", creer)
+
+    reponse = client_api.post(
+        "/auth/register", json={"email": "lea@example.com", "password": password, "consentement": True}
+    )
+
+    assert reponse.status_code == 422
+    creer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "password",
+    ["a" * 72, "é" * 36],
+    ids=["72_caracteres_ascii", "36_lettres_accentuees_72_octets"],
+)
+def test_register_accepte_un_mot_de_passe_de_72_octets(client_api, monkeypatch, password):
+    monkeypatch.setattr(user_repository, "get_by_email", AsyncMock(return_value=None))
+    monkeypatch.setattr(user_repository, "creer", AsyncMock(return_value=_faux_utilisateur()))
+
+    reponse = client_api.post(
+        "/auth/register", json={"email": "lea@example.com", "password": password, "consentement": True}
+    )
+
+    assert reponse.status_code == 201
+
+
 @pytest.mark.parametrize("corps_consentement", [{}, {"consentement": False}])
 def test_register_refuse_sans_consentement_explicite(client_api, corps_consentement):
     """Sans `consentement: true`, refus 422 avant tout appel à la base (RGPD art. 9.2.a)."""

@@ -19,6 +19,7 @@ import base64
 import io
 import json
 import logging
+import zlib
 from collections.abc import Callable
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -187,6 +188,60 @@ def test_orientation_exif_appliquee_avant_suppression():
 def test_fichier_illisible_refuse(contenu):
     with pytest.raises(vision_service.ImageInvalideError):
         vision_service.preparer_image(contenu, 1024)
+
+
+def _png_aux_dimensions_annoncees(largeur: int, hauteur: int) -> bytes:
+    """PNG de quelques octets dont l'en-tête annonce des dimensions démesurées.
+
+    Reproduit l'image piégée du 08/12 sans allouer sa mémoire dans le test :
+    on part d'un vrai PNG 1 × 1 et on réécrit la largeur, la hauteur et le CRC
+    du bloc IHDR.
+    """
+    png = bytearray(_image(1, 1))
+    # Signature (8 octets), longueur (4), « IHDR » (4), puis largeur et hauteur.
+    png[16:20] = largeur.to_bytes(4, "big")
+    png[20:24] = hauteur.to_bytes(4, "big")
+    png[29:33] = zlib.crc32(bytes(png[12:29])).to_bytes(4, "big")
+    return bytes(png)
+
+
+def test_image_aux_dimensions_demesurees_refusee_avant_decodage(monkeypatch):
+    """60 Mpx annoncés : refus sur l'en-tête, sans jamais décoder les pixels."""
+    def decodage_interdit(self, *args, **kwargs):
+        raise AssertionError("les pixels ne doivent pas être décodés")
+
+    piegee = _png_aux_dimensions_annoncees(10_000, 6_000)
+    monkeypatch.setattr(Image.Image, "convert", decodage_interdit)
+    monkeypatch.setattr(Image.Image, "load", decodage_interdit)
+
+    with pytest.raises(vision_service.ImageInvalideError, match="démesurées"):
+        vision_service.preparer_image(piegee, 1024)
+
+
+def test_image_juste_sous_la_limite_acceptee(monkeypatch):
+    """La limite porte sur largeur × hauteur : 64 × 48 = 3 072 px passe à 3 072."""
+    monkeypatch.setattr(vision_service, "PIXELS_MAX_ENTREE", 64 * 48)
+    sortie = vision_service.preparer_image(_image(64, 48), 1024)
+
+    with Image.open(io.BytesIO(sortie)) as image:
+        assert image.size == (64, 48)
+
+
+def test_image_juste_au_dessus_de_la_limite_refusee(monkeypatch):
+    monkeypatch.setattr(vision_service, "PIXELS_MAX_ENTREE", 64 * 48 - 1)
+
+    with pytest.raises(vision_service.ImageInvalideError):
+        vision_service.preparer_image(_image(64, 48), 1024)
+
+
+def test_image_piegee_n_appelle_pas_le_vlm_et_ne_journalise_rien(monkeypatch, journal, recherche):
+    requetes = _vlm_repond(monkeypatch, {"contenu": "aliment", "label": "tomate", "confiance": 0.98})
+
+    with pytest.raises(vision_service.ImageInvalideError):
+        _analyser(_png_aux_dimensions_annoncees(10_000, 6_000))
+
+    assert requetes == []
+    journal.assert_not_called()
 
 
 # Requête envoyée au VLM

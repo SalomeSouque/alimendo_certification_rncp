@@ -14,6 +14,15 @@ const MOCK_MODE = import.meta.env.VITE_AUTH_MOCK === 'true';
 // Minimum password length, mirrors RegisterRequest (backend, OWASP A07).
 export const PASSWORD_MIN_LENGTH = 8;
 
+// Maximum password size in UTF-8 bytes, mirrors PASSWORD_MAX_OCTETS (bcrypt limit).
+// An accented letter counts as 2 bytes.
+export const PASSWORD_MAX_BYTES = 72;
+
+/** @param {string} value @returns {number} size in UTF-8 bytes. */
+export function utf8Length(value) {
+  return new TextEncoder().encode(value).length;
+}
+
 const MOCK_USER = { id: 1, email: 'demo@alimendo.app', role: 'user' };
 
 export { getToken };

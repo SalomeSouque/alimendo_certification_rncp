@@ -114,6 +114,13 @@ MAX_TOKENS_REPONSE = 200
 # Qualité du JPEG réencodé : bon compromis netteté / poids pour le VLM.
 QUALITE_JPEG = 90
 
+# Taille maximale d'une image reçue, en pixels (largeur × hauteur), contrôlée
+# AVANT le décodage. Traefik coupe les envois de plus de 6 Mo : une vraie photo
+# de cette taille fait au plus ~25 Mpx, 50 Mpx laisse de la marge. Un PNG piégé
+# de 183 Ko annonçait 169 Mpx (~840 Mo une fois décodé), sous le seuil d'erreur
+# de PIL (2 × 89 Mpx) : sans ce contrôle, il était décodé en entier.
+PIXELS_MAX_ENTREE = 50_000_000
+
 # Nombre de candidats remontés par la recherche floue avant le choix final.
 NOMBRE_CANDIDATS = 20
 
@@ -165,10 +172,20 @@ def preparer_image(image: bytes, taille_max: int) -> bytes:
             ses dimensions sont démesurées (protection « bombe de décompression »).
     """
     try:
+        # `Image.open` ne lit que l'en-tête : les dimensions sont connues avant
+        # que les pixels soient décodés en mémoire.
         with Image.open(io.BytesIO(image)) as source:
+            largeur, hauteur = source.size
+            if largeur * hauteur > PIXELS_MAX_ENTREE:
+                logger.warning(
+                    "photo refusée : dimensions démesurées largeur=%d hauteur=%d", largeur, hauteur
+                )
+                raise ImageInvalideError("Les dimensions de l'image sont démesurées.")
             # Applique l'orientation EXIF avant de la perdre au réencodage.
             redressee = ImageOps.exif_transpose(source)
             rgb = redressee.convert("RGB")
+    except ImageInvalideError:
+        raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise ImageInvalideError("Le fichier envoyé n'est pas une image lisible.") from exc
 
