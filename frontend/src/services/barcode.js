@@ -63,10 +63,17 @@ function stopStream(stream) {
   stream?.getTracks().forEach((track) => track.stop());
 }
 
-/** Opens the back camera, or any camera when the device has no back camera. */
+/**
+ * Opens the back camera, or any camera when the device has no back camera.
+ * 1280 × 720 asked as "ideal" (never refused): without it many phones send 640 × 480,
+ * too small to read the thin bars of an EAN-13 (recette du 16/12).
+ */
 async function openCamera() {
   try {
-    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
   } catch (err) {
     if (err?.name !== 'OverconstrainedError') throw err;
     return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
@@ -130,6 +137,12 @@ export async function startCameraScan(video, onCode, onError) {
     });
     // Torch (flash) only exists on some phones (Chrome on Android): null elsewhere.
     const [track] = stream.getVideoTracks();
+    // Continuous autofocus when the phone offers it (Chrome on Android): a barcode is
+    // read close to the lens. Ignored elsewhere, never blocks the scan.
+    if (track?.getCapabilities?.()?.focusMode?.includes('continuous')) {
+      track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] })
+        .catch((err) => console.error('Focus error:', err));
+    }
     const canTorch = Boolean(track?.getCapabilities?.()?.torch);
     return {
       stop: () => {

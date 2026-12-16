@@ -104,7 +104,7 @@ const sections = [
     titre: 'Qui est derrière ce projet ?',
     corps: [
       "Je m'appelle Salomé, je suis étudiante en développement et en intelligence artificielle, et ce site est mon projet de fin d'études.",
-      "Je souhaite m'orienter vers des métiers alliant médecine et IA, c'est pour cela que j'ai choisi un sujet médical. L'endométriose est une maladie encore trop méconnue, bien que découverte il y a envrion 160 ans et touchant personne menstruée sur dix. Je trouve donc pertinent de mettre la lumière sur ce sujet.",
+      "Je souhaite m'orienter vers des métiers alliant médecine et IA, c'est pour cela que j'ai choisi un sujet médical. L'endométriose est une maladie encore trop méconnue, bien que découverte il y a environ 160 ans et touchant une personne menstruée sur dix. Je trouve donc pertinent de mettre la lumière sur ce sujet.",
       "Je ne suis pas médecin. Je n'ai pas de formation en nutrition ni en gynécologie. Je n'ai mené aucune recherche scientifique. Ce que j'ai fait, c'est lire ce que la recherche dit déjà, essayer de le comprendre, et le présenter le plus honnêtement possible.",
       "C'est aussi pour cette raison que vous trouverez autant de nuances et de limites sur ce site.",
     ],

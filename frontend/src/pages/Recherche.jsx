@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout.jsx';
 import FoodSearchForm from '../components/FoodSearchForm.jsx';
 import ManualBarcodeForm from '../components/ManualBarcodeForm.jsx';
@@ -20,6 +20,16 @@ export default function Recherche() {
   const valid = term.length >= SEARCH_MIN_LENGTH;
   const { status, data, error } = useApiResource(() => searchFoods(term), valid ? term : null);
   const isMobile = useMediaQuery(MOBILE_QUERY);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // "Retour" goes back to the previous page (home, analysis choice, a food).
+  // Opened directly (shared link): the analysis choice page.
+  function goBack(e) {
+    if (location.key === 'default') return;
+    e.preventDefault();
+    navigate(-1);
+  }
 
   const results = valid && (
     <>
@@ -78,6 +88,9 @@ export default function Recherche() {
 
   return (
     <Layout>
+      <p className="search-back">
+        <Link to="/analyser" className="btn-back" onClick={goBack}>&larr; Retour</Link>
+      </p>
       <main className="search-main">
         <h1 className="search-title">Rechercher un aliment</h1>
         <FoodSearchForm key={term} initialTerm={term} />

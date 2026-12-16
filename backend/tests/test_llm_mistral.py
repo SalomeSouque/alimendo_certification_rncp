@@ -156,3 +156,58 @@ def test_reponse_inexploitable_compte_une_erreur_et_ses_tokens(monkeypatch):
     assert _valeur("alimendo_llm_requetes_total", statut="erreur") == erreurs + 1
     # Les tokens sont facturés même quand la réponse est inexploitable.
     assert _valeur("alimendo_llm_tokens_total", type="entree") == entree + 7
+
+
+# Réponse coupée par max_tokens (recette du 16/12)
+
+
+def _reponse_tronquee(contenu: str) -> dict:
+    corps = json.loads(json.dumps(REPONSE_MISTRAL))
+    corps["choices"][0]["message"]["content"] = contenu
+    corps["choices"][0]["finish_reason"] = "length"
+    return corps
+
+
+def test_reponse_tronquee_coupee_a_la_derniere_phrase_avec_une_note(monkeypatch, caplog):
+    debut = (
+        "Les mécanismes déclenchant l'endométriose restent mal compris. L'hypothèse "
+        "dominante est celle des menstruations rétrogrades (Inserm, 2024)."
+    )
+    contenu = debut + " D'autres facteurs interviennent, hors de l'ut"
+    _brancher_faux_mistral(monkeypatch, 200, _reponse_tronquee(contenu))
+
+    with caplog.at_level(logging.WARNING, logger=NOM_LOGGER):
+        texte = asyncio.run(llm_mistral.generer_reponse("Une question ?", ["Un extrait."]))
+
+    assert texte == f"{debut}\n\n{llm_mistral.NOTE_REPONSE_RACCOURCIE}"
+    assert "réponse mistral tronquée" in caplog.text
+
+
+def test_reponse_complete_inchangee(monkeypatch):
+    corps = json.loads(json.dumps(REPONSE_MISTRAL))
+    corps["choices"][0]["finish_reason"] = "stop"
+    _brancher_faux_mistral(monkeypatch, 200, corps)
+
+    texte = asyncio.run(llm_mistral.generer_reponse("Une question ?", ["Un extrait."]))
+
+    assert texte == "Réponse de test."
+
+
+@pytest.mark.parametrize(
+    ("texte", "attendu"),
+    [
+        ("Phrase une. Phrase deux. Phrase trois coup", "Phrase une. Phrase deux."),
+        ("Un point **important**. Suite coup", "Un point **important**."),
+        ("Une citation (*Titre*, Inserm, 2024). Suite coup", "Une citation (*Titre*, Inserm, 2024)."),
+        ("Pas de fin de phrase du tout coup", "Pas de fin de phrase du tout coup…"),
+        ("Court. Puis un très long passage sans aucune ponctuation finale qui continue", None),
+    ],
+    ids=["deux_phrases", "gras", "citation", "aucune_fin", "fin_trop_tot"],
+)
+def test_couper_a_la_derniere_phrase(texte, attendu):
+    resultat = llm_mistral.couper_a_la_derniere_phrase(texte)
+    if attendu is None:
+        # La seule fin de phrase est trop tôt : on garde tout plutôt que de perdre le texte.
+        assert resultat == texte + "…"
+    else:
+        assert resultat == attendu
