@@ -150,6 +150,28 @@ else
   ECHECS=$((ECHECS + 1))
 fi
 
+echo "-- Éco-conception du front (lot 28, C17-CR7)"
+# Fichier JavaScript du bundle actuel, lu dans la page d'accueil (son nom change à chaque build).
+JS="$(curl -s "https://${DOMAIN}/" | grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' | head -1)"
+if [[ -z "$JS" ]]; then
+  echo "ÉCHEC  bundle introuvable dans la page d'accueil (frontend arrêté, page de maintenance ?)"
+  ECHECS=$((ECHECS + 1))
+else
+  ENTETES="$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "https://${DOMAIN}${JS}" | tr -d '\r')"
+  grep -qi '^content-encoding: gzip' <<<"$ENTETES" \
+    && echo "OK     bundle JavaScript compressé (gzip)" \
+    || { echo "ÉCHEC  bundle JavaScript non compressé (frontend/nginx.conf)"; ECHECS=$((ECHECS + 1)); }
+  grep -qi '^cache-control: max-age=31536000' <<<"$ENTETES" \
+    && echo "OK     bundle JavaScript gardé un an en cache" \
+    || { echo "ÉCHEC  pas de cache long sur le bundle JavaScript"; ECHECS=$((ECHECS + 1)); }
+  grep -qi '^x-content-type-options: nosniff' <<<"$ENTETES" \
+    && echo "OK     en-têtes de sécurité conservés sur les fichiers en cache" \
+    || { echo "ÉCHEC  en-têtes de sécurité perdus sur /assets (add_header dans une location ?)"; ECHECS=$((ECHECS + 1)); }
+fi
+grep -qi '^cache-control: no-cache' <<<"$(curl -s -o /dev/null -D - "https://${DOMAIN}/" | tr -d '\r')" \
+  && echo "OK     page d'accueil revérifiée à chaque visite (no-cache)" \
+  || { echo "ÉCHEC  la page d'accueil peut rester en cache après un déploiement"; ECHECS=$((ECHECS + 1)); }
+
 echo "-- VLM (docs/services/vlm.md)"
 VLM_ID="$("${DC[@]}" --profile ai ps -q vlm 2>/dev/null)"
 VLM_ETAT="$(docker inspect -f '{{.State.Health.Status}}' "$VLM_ID" 2>/dev/null || echo absent)"
