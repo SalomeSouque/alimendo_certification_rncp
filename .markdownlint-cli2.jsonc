@@ -1,0 +1,37 @@
+// Vérification automatique de l'accessibilité des documentations Markdown
+// (critères « documentation accessible » : C8-CR5, C9-CR11, C11-CR9, C12-CR7,
+// C13-CR8, C17-CR12, C18-CR7, C19-CR7, C20-CR7).
+//
+// Seules les règles liées à l'accessibilité sont actives. Les règles de style
+// (longueur des lignes, espaces dans les tableaux…) sont volontairement
+// désactivées : elles ne changent rien pour un lecteur d'écran.
+//
+// Lancer depuis la racine du dépôt : npx markdownlint-cli2
+{
+  "config": {
+    "default": false,
+
+    // Structure : un lecteur d'écran navigue de titre en titre.
+    "MD001": true,                         // niveaux de titres sans saut (## puis ###)
+    "MD025": true,                         // un seul titre de niveau 1 par document
+    "MD024": { "siblings_only": true },    // pas deux titres identiques au même niveau d'une même section
+    "MD036": true,                         // pas de texte en gras utilisé comme faux titre
+
+    // Images : texte alternatif obligatoire.
+    "MD045": true,
+
+    // Liens : intitulé explicite, pas de lien vide ni d'ancre cassée.
+    "MD042": true,                         // lien vide
+    "MD051": true,                         // ancre de sommaire qui ne pointe vers aucun titre
+    "MD059": {                             // intitulés de lien vagues
+      "prohibited_texts": ["ici", "cliquez ici", "lien", "ce lien", "plus",
+                           "en savoir plus", "voir", "here", "click here", "link"]
+    },
+
+    // Tableaux : structure régulière, lisible cellule par cellule.
+    "MD055": true,                         // barres verticales cohérentes
+    "MD056": true                          // même nombre de colonnes à chaque ligne
+  },
+  "globs": ["README.md", "docs/**/*.md"],
+  "ignores": ["**/node_modules/**"]
+}

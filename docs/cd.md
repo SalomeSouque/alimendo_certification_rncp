@@ -5,6 +5,21 @@ déclenche, comment l'installer, la tester et la déboguer (critère C19). La ch
 d'intégration continue qui la précède (lint, tests) est décrite dans `docs/ci.md`, et le
 déploiement sur le serveur dans `docs/deploiement.md`.
 
+## Sommaire
+
+1. [Rôle de la chaîne](#1-rôle-de-la-chaîne)
+2. [Vue d'ensemble](#2-vue-densemble)
+3. [Déclencheurs](#3-déclencheurs)
+4. [Étapes et tâches](#4-étapes-et-tâches)
+5. [La pull request de livraison](#5-la-pull-request-de-livraison)
+6. [Utilisation](#6-utilisation)
+7. [Ce qui n'est pas automatisé, et pourquoi](#7-ce-qui-nest-pas-automatisé-et-pourquoi)
+8. [Installation et configuration](#8-installation-et-configuration)
+9. [Tester la chaîne](#9-tester-la-chaîne)
+10. [Débogage](#10-débogage)
+11. [Limites connues](#11-limites-connues)
+12. [Accessibilité de ce document](#12-accessibilité-de-ce-document)
+
 ## 1. Rôle de la chaîne
 
 La chaîne fait de la **livraison continue**, pas du déploiement continu :
@@ -186,3 +201,27 @@ Ajouter une dépendance Python : modifier `backend/pyproject.toml`, lancer `uv l
   Un contrôle qui ne tourne que sur les pull requests (comme ceux de `ml-intent`)
   n'apparaîtrait jamais sur cette PR et bloquerait la fusion : il n'est exigé que sur
   `develop` (voir `docs/ci.md` § 7).
+
+## 12. Accessibilité de ce document
+
+Ce document suit les recommandations de l'association Valentin Haüy et du guide AcceDe
+d'Atalan pour les documents numériques :
+
+- titres hiérarchisés sans saut de niveau, un seul titre de niveau 1, et sommaire avec
+  un lien vers chaque partie ;
+- tableaux simples : une ligne d'en-tête, aucune cellule fusionnée, le même nombre de
+  colonnes à chaque ligne ;
+- le schéma du § 2 est dessiné en caractères, que les lecteurs d'écran restituent mal :
+  il est suivi d'une description en texte qui suffit à le comprendre seule ;
+- aucune image : pas de texte alternatif à fournir ;
+- liens dont l'intitulé dit où ils mènent (nom du fichier ou de la partie visée) ;
+- aucune information transmise par la couleur seule : l'état d'un contrôle ou d'une
+  étape est toujours écrit en toutes lettres ;
+- format Markdown : texte structuré que les lecteurs d'écran restituent, affiché en HTML
+  par GitHub et convertible en PDF balisé ou en document Word.
+
+**Vérification.** La structure (niveaux de titres, liens du sommaire, intitulés de lien,
+textes alternatifs, régularité des tableaux) est contrôlée par `npx markdownlint-cli2`,
+configuré dans [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc) à la racine du dépôt, qui n'active que
+les règles liées à l'accessibilité. Ce qu'un outil ne peut pas juger (clarté des
+intitulés, fidélité de la description des schémas) a été relu à la main.
