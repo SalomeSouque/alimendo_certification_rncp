@@ -181,7 +181,8 @@ Ajouter une dépendance Python : modifier `backend/pyproject.toml`, lancer `uv l
 ## 11. Limites connues
 
 - Le déploiement sur le serveur est manuel (§ 7).
-- La PR de livraison ne relance pas la CI elle-même (§ 5). Si une protection de branche
-  exige un contrôle qui ne tourne que sur les pull requests (comme `ml-intent`, filtré par
-  chemins), ce contrôle n'apparaîtra jamais sur cette PR et bloquera la fusion : à prendre
-  en compte en configurant la protection de `main`.
+- La PR de livraison ne relance pas la CI elle-même (§ 5). La protection de `main` n'exige
+  donc que les contrôles du push (`Frontend` et `Backend`), présents sur le commit livré.
+  Un contrôle qui ne tourne que sur les pull requests (comme ceux de `ml-intent`)
+  n'apparaîtrait jamais sur cette PR et bloquerait la fusion : il n'est exigé que sur
+  `develop` (voir `docs/ci.md` § 7).

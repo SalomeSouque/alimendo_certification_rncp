@@ -76,9 +76,11 @@ jobs:
         run: uv python install
 
       # 4. Installe les dépendances du projet + le groupe dev (ruff, pytest).
-      #    `--frozen` si uv.lock versionné = installation reproductible
+      #    --locked : versions exactes de uv.lock, les mêmes que l'image Docker
+      #    (backend/Dockerfile). Échoue si uv.lock ne correspond plus à pyproject.toml,
+      #    au lieu de le recalculer en silence et de tester d'autres versions.
       - name: Installer les dépendances
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
 
       # 5. Lint 
       - name: Lint (ruff)
