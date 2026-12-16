@@ -20,10 +20,10 @@ const LARGE_PHONE_WIDTH = 540;
 // Above this zoom the tablet stage stops growing and is centred (texts would get too big).
 const TABLET_MAX_ZOOM = 1.1;
 
-// Données de démo de l'étape 1 (les deux méthodes d'entrée)
+// Étape 1 : les deux méthodes d'entrée, chacune ouvre sa page d'analyse.
 const methodes = [
-  { icone: '/assets/code_bar.svg', titre: 'Code-barre', sousTitre: 'Produit emballé' },
-  { icone: '/assets/camera.svg', titre: 'Photo', sousTitre: 'Aliment frais' },
+  { icone: '/assets/code_bar.svg', titre: 'Code-barre', sousTitre: 'Produit emballé', lien: '/produit-emballe' },
+  { icone: '/assets/camera.svg', titre: 'Photo', sousTitre: 'Aliment frais', lien: '/aliment-frais' },
 ];
 
 /** One piece of the phone yellow line (decorative), positioned in Home.css. */
@@ -124,14 +124,14 @@ export default function Home() {
             Deux chemins selon ce que vous avez sous la main.
           </p>
           <div className="method-cards">
-            {methodes.map((m, i) => (
-              <div className="method-card" key={i}>
+            {methodes.map((m) => (
+              <Link className="method-card" key={m.lien} to={m.lien}>
                 <div className="method-icon"><img src={m.icone} alt="" /></div>
                 <div>
                   <div className="method-card-title">{m.titre}</div>
                   <div className="method-card-subtitle">{m.sousTitre}</div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
